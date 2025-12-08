@@ -327,7 +327,6 @@
     <string name="verification_email_resent">Verification email resent to %s</string>
     <string name="failed_to_resend_email">Failed to resend email: %s</string>
     <string name="authentication_failed_with_message">Authentication failed: %s</string>
-
     <!-- Bot JavaScript: WhatsApp media folder (SAF) -->
     <string name="whatsapp_folder_title">WhatsApp folder (SAF)</string>
     <string name="whatsapp_folder_status_none">No access — choose the WhatsApp root folder (WhatsApp or WhatsApp Business), not Media/Databases. If it does not appear, enable "Show internal storage" in the picker.</string>
@@ -363,4 +362,6 @@
     <string name="attachment_limits_cancel">Cancel</string>
     <string name="attachment_limits_saved">Attachment limits updated</string>
     <string name="attachment_limits_error_range">Enter a value between %1$d and %2$d MB</string>
+
+    <string name="experimental">Experimental</string>
 </resources>
