@@ -364,4 +364,5 @@
     <string name="attachment_limits_error_range">Enter a value between %1$d and %2$d MB</string>
 
     <string name="experimental">Experimental</string>
+    <string name="configure_other_ai_llm_s_info">Configure Other AI LLM\'s to use AI Auto-Replies</string>
 </resources>

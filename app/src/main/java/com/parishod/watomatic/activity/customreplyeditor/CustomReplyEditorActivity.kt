@@ -167,6 +167,12 @@ class CustomReplyEditorActivity : BaseActivity() {
 
         otherAiProviderCard?.strokeWidth = if (isAIEnabled) selectedStrokeWidth else unselectedStrokeWidth
         otherAiProviderCard?.strokeColor = selectedStrokeColor
+
+        val hasApiKey = !preferencesManager?.openAIApiKey.isNullOrEmpty()
+        if (isAIEnabled && !hasApiKey) {
+            Toast.makeText(this,
+                getString(R.string.configure_other_ai_llm_s_info), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun getThemeColor(attr: Int): Int {
