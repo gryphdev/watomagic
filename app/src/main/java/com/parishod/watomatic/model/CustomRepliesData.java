@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.text.Editable;
+import android.text.TextUtils;
 
 import com.parishod.watomagic.R;
 import com.parishod.watomagic.model.preferences.PreferencesManager;
@@ -137,11 +138,13 @@ public class CustomRepliesData {
         }
 
         String currentText;
-        if (preferencesManager.isOpenAIRepliesEnabled()) {
+        if (preferencesManager.isOpenAIRepliesEnabled()
+                && !android.text.TextUtils.isEmpty(preferencesManager.getOpenAIApiKey())) {
             currentText = aiDefaultMessage;
         } else {
             currentText = getOrElse(regularDefaultMessage);
         }
+
         if (preferencesManager.isAppendwatomagicAttributionEnabled()) {
             try {
                 currentText += "\n\n" + RTL_ALIGN_INVISIBLE_CHAR + thisAppContext.getString(R.string.sent_using_watomagic);
