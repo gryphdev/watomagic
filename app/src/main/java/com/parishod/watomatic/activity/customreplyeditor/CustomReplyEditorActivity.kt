@@ -13,7 +13,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import com.parishod.watomagic.R
@@ -31,7 +30,10 @@ class CustomReplyEditorActivity : BaseActivity() {
     private var manualRepliesCard: MaterialCardView? = null
     private var manualSettingsIcon: android.widget.ImageView? = null
     private var otherAiProviderCard: MaterialCardView? = null
-    private var btnOtherAiEdit: MaterialButton? = null
+    private var btnOtherAiEdit: android.widget.ImageView? = null
+
+    // BYOK card expanded content
+    private var otherAiExpandedContent: android.view.View? = null
 
     private val otherAiConfigLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -50,7 +52,7 @@ class CustomReplyEditorActivity : BaseActivity() {
                 if (baseUrl != null) preferencesManager?.saveCustomOpenAIApiUrl(baseUrl)
 
                 Toast.makeText(this, "AI Configuration Saved", Toast.LENGTH_SHORT).show()
-                updateAIState()
+                updateCardExpansionState()
             }
         }
     }
@@ -77,6 +79,9 @@ class CustomReplyEditorActivity : BaseActivity() {
         otherAiProviderCard = findViewById(R.id.other_ai_provider_card)
         btnOtherAiEdit = findViewById(R.id.btn_other_ai_edit)
 
+        // New UI elements
+        otherAiExpandedContent = findViewById(R.id.other_ai_expanded_content)
+
         val intent = intent
         val data = intent.data
 
@@ -90,7 +95,7 @@ class CustomReplyEditorActivity : BaseActivity() {
         saveAutoReplyTextBtn?.setOnClickListener {
             val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
 
-            if (isAIEnabled && subscriptionsUnavailableAndNoKey()) {
+            if (isAIEnabled && preferencesManager?.openAIApiKey.isNullOrEmpty()) {
                 Toast.makeText(
                     this,
                     getString(R.string.configure_other_ai_llm_s_info),
@@ -107,32 +112,48 @@ class CustomReplyEditorActivity : BaseActivity() {
         }
 
         watoMessageLinkBtn?.setOnClickListener {
-            val url = getString(R.string.watomatic_wato_message_url)
+            val url = getString(R.string.watomagic_wato_message_url)
             startActivity(
                 Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
             )
         }
 
-        // Manual Replies Card - Toggle to disable AI
+        // Manual Replies Card - Toggle to disable AI (expand/collapse only)
         manualRepliesCard?.setOnClickListener {
             preferencesManager?.setEnableOpenAIReplies(false)
-            updateAIState()
+            updateCardExpansionState()
         }
 
-        // Manual Settings Icon - Open edit dialog
+        // Manual Settings Icon - Navigate to edit dialog
         manualSettingsIcon?.setOnClickListener {
             showEditAutoReplyDialog()
         }
 
-        // Initial UI state
-        updateAIState()
+        // Initial UI state - expand the active card on launch based on saved preferences
+        updateCardExpansionState()
 
+        // Other AI Card - Toggle to enable AI with BYOK mode
         otherAiProviderCard?.setOnClickListener {
-            handleOtherAiProviderClick()
+            // Enable AI mode and mark as using BYOK
+            preferencesManager?.setEnableOpenAIReplies(true)
+
+            // If no API key is configured, set a placeholder to ensure BYOK card is selected
+            // The user will configure the actual API key via settings icon
+            if (preferencesManager?.openAIApiKey.isNullOrEmpty()) {
+                preferencesManager?.saveOpenAIApiKey("PENDING_CONFIGURATION")
+            }
+
+            updateCardExpansionState()
         }
 
+        // Other AI Settings Icon - Navigate to configuration
         btnOtherAiEdit?.setOnClickListener {
-            handleOtherAiProviderClick()
+            // First enable AI mode
+            preferencesManager?.setEnableOpenAIReplies(true)
+
+            // Open configuration
+            val intent = Intent(this, OtherAiConfigurationActivity::class.java)
+            otherAiConfigLauncher.launch(intent)
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.custom_reply_editor_scroll_view)) { v, insets ->
@@ -144,64 +165,58 @@ class CustomReplyEditorActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-
-        updateAIState()
+        updateCardExpansionState()
     }
 
-    private fun subscriptionsUnavailableAndNoKey(): Boolean {
-        return preferencesManager?.openAIApiKey.isNullOrEmpty()
-    }
-
-    private fun updateAIState() {
+    private fun updateCardExpansionState() {
         val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
+        val hasApiKey = !preferencesManager?.openAIApiKey.isNullOrEmpty() &&
+                        preferencesManager?.openAIApiKey != "PENDING_CONFIGURATION"
 
-        // Handle Cards Visual State
+        // Stroke widths for selection state
         val selectedStrokeWidth = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             2f,
             resources.displayMetrics
         ).toInt()
+        val unselectedStrokeWidth = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            1f,
+            resources.displayMetrics
+        ).toInt()
 
-        val unselectedStrokeWidth = 0
-        val selectedStrokeColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
+        // Determine which card should be selected/expanded
+        val isManualSelected = !isAIEnabled
+        val isByokSelected = isAIEnabled
 
-        // Manual Replies Card - Selected when AI is disabled
-        manualRepliesCard?.strokeWidth = if (!isAIEnabled) selectedStrokeWidth else unselectedStrokeWidth
-        manualRepliesCard?.strokeColor = selectedStrokeColor
+        // Update Manual Replies Card
+        manualRepliesCard?.strokeWidth = if (isManualSelected) selectedStrokeWidth else unselectedStrokeWidth
 
-        // Show/hide Active badge on manual card
-        val manualActiveBadge = findViewById<TextView>(R.id.manual_active_badge)
-        manualActiveBadge?.visibility = if (!isAIEnabled) android.view.View.VISIBLE else android.view.View.GONE
+        // Update Bring Your Own Key Card
+        otherAiProviderCard?.strokeWidth = if (isByokSelected) selectedStrokeWidth else unselectedStrokeWidth
 
-        // All cards remain enabled and fully interactive
-        // No alpha or disabled states applied
+        if (isByokSelected) {
+            // Show expanded content for BYOK
+            otherAiExpandedContent?.visibility = android.view.View.VISIBLE
 
-        // Handle AI provider selection state (only when AI is enabled)
-        if (isAIEnabled) {
-            otherAiProviderCard?.strokeWidth = selectedStrokeWidth
-            otherAiProviderCard?.strokeColor = selectedStrokeColor
+            // Update status text based on configuration
+            if (hasApiKey) {
+                // Configured - API key is set
+                findViewById<TextView>(R.id.other_ai_status_text)?.apply {
+                    text = "Status: Configured"
+                    setTextColor(0xFF34C759.toInt()) // Green for configured
+                }
+            } else {
+                // Not configured - API key not set or pending
+                findViewById<TextView>(R.id.other_ai_status_text)?.apply {
+                    text = "Status: Not Configured"
+                    setTextColor(0xFFFF453A.toInt()) // Red for not configured
+                }
+            }
         } else {
-            // No selection when AI is disabled
-            otherAiProviderCard?.strokeWidth = unselectedStrokeWidth
+            // Collapse BYOK card when not selected
+            otherAiExpandedContent?.visibility = android.view.View.GONE
         }
-    }
-
-    private fun getThemeColor(attr: Int): Int {
-        val typedValue = TypedValue()
-        theme.resolveAttribute(attr, typedValue, true)
-        return typedValue.data
-    }
-
-    private fun handleOtherAiProviderClick() {
-        // Enable AI mode and select "Other AI" provider
-        preferencesManager?.setEnableOpenAIReplies(true)
-
-        // Open Other AI configuration screen
-        val intent = Intent(this, OtherAiConfigurationActivity::class.java)
-        otherAiConfigLauncher.launch(intent)
-
-        // Update UI to reflect AI mode enabled
-        updateAIState()
     }
 
     private fun showEditAutoReplyDialog() {
