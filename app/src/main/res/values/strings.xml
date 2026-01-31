@@ -365,4 +365,6 @@
 
     <string name="experimental">Experimental</string>
     <string name="configure_other_ai_llm_s_info">Configure Other AI LLM\'s to use AI Auto-Replies</string>
+    <string name="bring_your_own_key">Bring Your Own Key</string>
+    <string name="use_external_llm_apis">Use external LLM APIs</string>
 </resources>
