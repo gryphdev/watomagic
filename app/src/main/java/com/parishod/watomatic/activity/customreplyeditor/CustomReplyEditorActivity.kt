@@ -1,13 +1,10 @@
-package com.parishod.watomagic.activity.customreplyeditor
+package com.parishod.watomatic.activity.customreplyeditor
 
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import com.parishod.watomagic.R
@@ -30,8 +28,10 @@ class CustomReplyEditorActivity : BaseActivity() {
     private var customRepliesData: CustomRepliesData? = null
     private var preferencesManager: PreferencesManager? = null
     private var watoMessageLinkBtn: TextView? = null
-    private var enableAIRepliesCheckbox: CheckBox? = null
+    private var manualRepliesCard: MaterialCardView? = null
+    private var manualSettingsIcon: android.widget.ImageView? = null
     private var otherAiProviderCard: MaterialCardView? = null
+    private var btnOtherAiEdit: MaterialButton? = null
 
     private val otherAiConfigLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
@@ -72,8 +72,10 @@ class CustomReplyEditorActivity : BaseActivity() {
         autoReplyText = findViewById(R.id.autoReplyTextInputEditText)
         saveAutoReplyTextBtn = findViewById(R.id.saveCustomReplyBtn)
         watoMessageLinkBtn = findViewById(R.id.tip_wato_message)
-        enableAIRepliesCheckbox = findViewById(R.id.enable_ai_replies_checkbox)
+        manualRepliesCard = findViewById(R.id.manual_replies_card)
+        manualSettingsIcon = findViewById(R.id.manual_settings_icon)
         otherAiProviderCard = findViewById(R.id.other_ai_provider_card)
+        btnOtherAiEdit = findViewById(R.id.btn_other_ai_edit)
 
         val intent = intent
         val data = intent.data
@@ -82,24 +84,22 @@ class CustomReplyEditorActivity : BaseActivity() {
             if ((data != null))
                 data.getQueryParameter("message")
             else
-                customRepliesData?.get() ?: ""
+                customRepliesData?.get()
         )
 
-        autoReplyText?.requestFocus()
-        autoReplyText?.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(charSequence: CharSequence, i: Int, i1: Int, i2: Int) {
-            }
-
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-            }
-
-            override fun afterTextChanged(editable: Editable) {
-                // Disable save button if text does not satisfy requirements
-                saveAutoReplyTextBtn?.setEnabled(CustomRepliesData.isValidCustomReply(editable))
-            }
-        })
-
         saveAutoReplyTextBtn?.setOnClickListener {
+            val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
+
+            if (isAIEnabled && subscriptionsUnavailableAndNoKey()) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.configure_other_ai_llm_s_info),
+                    Toast.LENGTH_LONG
+                ).show()
+                preferencesManager?.setEnableOpenAIReplies(false)
+                return@setOnClickListener
+            }
+            preferencesManager?.setEnableOpenAIReplies(isAIEnabled)
             val setString = customRepliesData?.set(autoReplyText?.getText())
             if (setString != null) {
                 this.onNavigateUp()
@@ -107,24 +107,32 @@ class CustomReplyEditorActivity : BaseActivity() {
         }
 
         watoMessageLinkBtn?.setOnClickListener {
-            val url = getString(R.string.watomagic_wato_message_url)
+            val url = getString(R.string.watomatic_wato_message_url)
             startActivity(
                 Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
             )
         }
 
-        // Toggle AI enable/disable
-        enableAIRepliesCheckbox?.setOnCheckedChangeListener { _, ischecked ->
-            preferencesManager?.setEnableOpenAIReplies(ischecked)
+        // Manual Replies Card - Toggle to disable AI
+        manualRepliesCard?.setOnClickListener {
+            preferencesManager?.setEnableOpenAIReplies(false)
             updateAIState()
+        }
+
+        // Manual Settings Icon - Open edit dialog
+        manualSettingsIcon?.setOnClickListener {
+            showEditAutoReplyDialog()
         }
 
         // Initial UI state
         updateAIState()
 
         otherAiProviderCard?.setOnClickListener {
-            val intent = Intent(this, OtherAiConfigurationActivity::class.java)
-            otherAiConfigLauncher.launch(intent)
+            handleOtherAiProviderClick()
+        }
+
+        btnOtherAiEdit?.setOnClickListener {
+            handleOtherAiProviderClick()
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.custom_reply_editor_scroll_view)) { v, insets ->
@@ -136,42 +144,45 @@ class CustomReplyEditorActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+
         updateAIState()
+    }
+
+    private fun subscriptionsUnavailableAndNoKey(): Boolean {
+        return preferencesManager?.openAIApiKey.isNullOrEmpty()
     }
 
     private fun updateAIState() {
         val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
-        
-        // Update Checkbox state if needed (e.g. onResume)
-        if (enableAIRepliesCheckbox?.isChecked != isAIEnabled) {
-            enableAIRepliesCheckbox?.isChecked = isAIEnabled
-        }
-        
-        autoReplyText?.isEnabled = !isAIEnabled
 
         // Handle Cards Visual State
-        val alpha = if (isAIEnabled) 1.0f else 0.5f
-        otherAiProviderCard?.alpha = alpha
-        
-        otherAiProviderCard?.isEnabled = isAIEnabled
-
-        // Handle Selection State: the card is highlighted when AI replies are on.
         val selectedStrokeWidth = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 
-            2f, 
+            TypedValue.COMPLEX_UNIT_DIP,
+            2f,
             resources.displayMetrics
         ).toInt()
-        
+
         val unselectedStrokeWidth = 0
         val selectedStrokeColor = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
 
-        otherAiProviderCard?.strokeWidth = if (isAIEnabled) selectedStrokeWidth else unselectedStrokeWidth
-        otherAiProviderCard?.strokeColor = selectedStrokeColor
+        // Manual Replies Card - Selected when AI is disabled
+        manualRepliesCard?.strokeWidth = if (!isAIEnabled) selectedStrokeWidth else unselectedStrokeWidth
+        manualRepliesCard?.strokeColor = selectedStrokeColor
 
-        val hasApiKey = !preferencesManager?.openAIApiKey.isNullOrEmpty()
-        if (isAIEnabled && !hasApiKey) {
-            Toast.makeText(this,
-                getString(R.string.configure_other_ai_llm_s_info), Toast.LENGTH_LONG).show()
+        // Show/hide Active badge on manual card
+        val manualActiveBadge = findViewById<TextView>(R.id.manual_active_badge)
+        manualActiveBadge?.visibility = if (!isAIEnabled) android.view.View.VISIBLE else android.view.View.GONE
+
+        // All cards remain enabled and fully interactive
+        // No alpha or disabled states applied
+
+        // Handle AI provider selection state (only when AI is enabled)
+        if (isAIEnabled) {
+            otherAiProviderCard?.strokeWidth = selectedStrokeWidth
+            otherAiProviderCard?.strokeColor = selectedStrokeColor
+        } else {
+            // No selection when AI is disabled
+            otherAiProviderCard?.strokeWidth = unselectedStrokeWidth
         }
     }
 
@@ -179,6 +190,51 @@ class CustomReplyEditorActivity : BaseActivity() {
         val typedValue = TypedValue()
         theme.resolveAttribute(attr, typedValue, true)
         return typedValue.data
+    }
+
+    private fun handleOtherAiProviderClick() {
+        // Enable AI mode and select "Other AI" provider
+        preferencesManager?.setEnableOpenAIReplies(true)
+
+        // Open Other AI configuration screen
+        val intent = Intent(this, OtherAiConfigurationActivity::class.java)
+        otherAiConfigLauncher.launch(intent)
+
+        // Update UI to reflect AI mode enabled
+        updateAIState()
+    }
+
+    private fun showEditAutoReplyDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_edit_auto_reply, null)
+        val editText = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.dialog_auto_reply_edit_text)
+
+        // Set current text
+        editText?.setText(customRepliesData?.get())
+
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.mainAutoReplyLabel))
+            .setView(dialogView)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
+                val newText = editText?.text
+                if (CustomRepliesData.isValidCustomReply(newText)) {
+                    customRepliesData?.set(newText)
+                    autoReplyText?.setText(newText)
+                    Toast.makeText(this, "Auto reply updated", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Invalid auto reply text", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(getString(android.R.string.cancel), null)
+            .create()
+
+        dialog.show()
+
+        // Request focus and show keyboard
+        editText?.requestFocus()
+        editText?.postDelayed({
+            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(editText, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, 100)
     }
 
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
