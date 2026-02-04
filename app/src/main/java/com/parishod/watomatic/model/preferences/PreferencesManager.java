@@ -59,6 +59,7 @@ public class PreferencesManager {
     private final String KEY_IS_GUEST_MODE = "pref_is_guest_mode";
     private final String KEY_FIREBASE_TOKEN = "pref_firebase_token";
     private final String KEY_USER_EMAIL = "pref_user_email";
+    private final String KEY_SELECTED_REPLY_METHOD = "pref_selected_reply_method";
     private final String KEY_BOT_JS_ENABLED = "pref_bot_js_enabled";
     private final String KEY_BOT_JS_URL = "pref_bot_js_url";
     private final String KEY_BOT_JS_AUTO_UPDATE = "pref_bot_js_auto_update";
@@ -778,5 +779,16 @@ public class PreferencesManager {
 
     public String getBotJsEnvVars() {
         return _sharedPrefs.getString(KEY_BOT_JS_ENV_VARS, "");
+    }
+
+    // Reply Method Selection - "manual" or "byok"
+    public String getSelectedReplyMethod() {
+        return _sharedPrefs.getString(KEY_SELECTED_REPLY_METHOD, "manual");
+    }
+
+    public void setSelectedReplyMethod(String method) {
+        SharedPreferences.Editor editor = _sharedPrefs.edit();
+        editor.putString(KEY_SELECTED_REPLY_METHOD, method);
+        editor.apply();
     }
 }

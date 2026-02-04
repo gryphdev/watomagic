@@ -22,6 +22,11 @@ import com.parishod.watomagic.model.preferences.PreferencesManager
 import com.parishod.watomagic.viewmodel.SwipeToKillAppDetectViewModel
 
 class CustomReplyEditorActivity : BaseActivity() {
+    companion object {
+        private const val REPLY_METHOD_MANUAL = "manual"
+        private const val REPLY_METHOD_BYOK = "byok"
+    }
+
     private var autoReplyText: TextInputEditText? = null
     private var saveAutoReplyTextBtn: Button? = null
     private var customRepliesData: CustomRepliesData? = null
@@ -29,8 +34,10 @@ class CustomReplyEditorActivity : BaseActivity() {
     private var watoMessageLinkBtn: TextView? = null
     private var manualRepliesCard: MaterialCardView? = null
     private var manualSettingsIcon: android.widget.ImageView? = null
+    private var manualCheckIcon: android.widget.ImageView? = null
     private var otherAiProviderCard: MaterialCardView? = null
     private var btnOtherAiEdit: android.widget.ImageView? = null
+    private var otherAiCheckIcon: android.widget.ImageView? = null
 
     // BYOK card expanded content
     private var otherAiExpandedContent: android.view.View? = null
@@ -71,90 +78,9 @@ class CustomReplyEditorActivity : BaseActivity() {
         customRepliesData = CustomRepliesData.getInstance(this)
         preferencesManager = PreferencesManager.getPreferencesInstance(this)
 
-        autoReplyText = findViewById(R.id.autoReplyTextInputEditText)
-        saveAutoReplyTextBtn = findViewById(R.id.saveCustomReplyBtn)
-        watoMessageLinkBtn = findViewById(R.id.tip_wato_message)
-        manualRepliesCard = findViewById(R.id.manual_replies_card)
-        manualSettingsIcon = findViewById(R.id.manual_settings_icon)
-        otherAiProviderCard = findViewById(R.id.other_ai_provider_card)
-        btnOtherAiEdit = findViewById(R.id.btn_other_ai_edit)
-
-        // New UI elements
-        otherAiExpandedContent = findViewById(R.id.other_ai_expanded_content)
-
-        val intent = intent
-        val data = intent.data
-
-        autoReplyText?.setText(
-            if ((data != null))
-                data.getQueryParameter("message")
-            else
-                customRepliesData?.get()
-        )
-
-        saveAutoReplyTextBtn?.setOnClickListener {
-            val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
-
-            if (isAIEnabled && preferencesManager?.openAIApiKey.isNullOrEmpty()) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.configure_other_ai_llm_s_info),
-                    Toast.LENGTH_LONG
-                ).show()
-                preferencesManager?.setEnableOpenAIReplies(false)
-                return@setOnClickListener
-            }
-            preferencesManager?.setEnableOpenAIReplies(isAIEnabled)
-            val setString = customRepliesData?.set(autoReplyText?.getText())
-            if (setString != null) {
-                this.onNavigateUp()
-            }
-        }
-
-        watoMessageLinkBtn?.setOnClickListener {
-            val url = getString(R.string.watomagic_wato_message_url)
-            startActivity(
-                Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
-            )
-        }
-
-        // Manual Replies Card - Toggle to disable AI (expand/collapse only)
-        manualRepliesCard?.setOnClickListener {
-            preferencesManager?.setEnableOpenAIReplies(false)
-            updateCardExpansionState()
-        }
-
-        // Manual Settings Icon - Navigate to edit dialog
-        manualSettingsIcon?.setOnClickListener {
-            showEditAutoReplyDialog()
-        }
-
-        // Initial UI state - expand the active card on launch based on saved preferences
-        updateCardExpansionState()
-
-        // Other AI Card - Toggle to enable AI with BYOK mode
-        otherAiProviderCard?.setOnClickListener {
-            // Enable AI mode and mark as using BYOK
-            preferencesManager?.setEnableOpenAIReplies(true)
-
-            // If no API key is configured, set a placeholder to ensure BYOK card is selected
-            // The user will configure the actual API key via settings icon
-            if (preferencesManager?.openAIApiKey.isNullOrEmpty()) {
-                preferencesManager?.saveOpenAIApiKey("PENDING_CONFIGURATION")
-            }
-
-            updateCardExpansionState()
-        }
-
-        // Other AI Settings Icon - Navigate to configuration
-        btnOtherAiEdit?.setOnClickListener {
-            // First enable AI mode
-            preferencesManager?.setEnableOpenAIReplies(true)
-
-            // Open configuration
-            val intent = Intent(this, OtherAiConfigurationActivity::class.java)
-            otherAiConfigLauncher.launch(intent)
-        }
+        initializeViews()
+        setupClickListeners()
+        handleDeepLink()
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.custom_reply_editor_scroll_view)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -165,11 +91,169 @@ class CustomReplyEditorActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Restore the saved reply method and update UI
+        restoreSelectedReplyMethod()
+    }
+
+    private fun initializeViews() {
+        autoReplyText = findViewById(R.id.autoReplyTextInputEditText)
+        saveAutoReplyTextBtn = findViewById(R.id.saveCustomReplyBtn)
+        watoMessageLinkBtn = findViewById(R.id.tip_wato_message)
+        manualRepliesCard = findViewById(R.id.manual_replies_card)
+        manualSettingsIcon = findViewById(R.id.manual_settings_icon)
+        manualCheckIcon = findViewById(R.id.manual_check_icon)
+        otherAiProviderCard = findViewById(R.id.other_ai_provider_card)
+        btnOtherAiEdit = findViewById(R.id.btn_other_ai_edit)
+        otherAiCheckIcon = findViewById(R.id.other_ai_check_icon)
+
+        // Expanded content views
+        otherAiExpandedContent = findViewById(R.id.other_ai_expanded_content)
+    }
+
+    private fun handleDeepLink() {
+        val intent = intent
+        val data = intent.data
+
+        autoReplyText?.setText(
+            if ((data != null))
+                data.getQueryParameter("message")
+            else
+                customRepliesData?.get()
+        )
+    }
+
+    private fun setupClickListeners() {
+        saveAutoReplyTextBtn?.setOnClickListener {
+            handleSaveClick()
+        }
+
+        watoMessageLinkBtn?.setOnClickListener {
+            val url = getString(R.string.watomagic_wato_message_url)
+            startActivity(
+                Intent(Intent.ACTION_VIEW).setData(Uri.parse(url))
+            )
+        }
+
+        // Manual Replies Card - Select this reply method
+        manualRepliesCard?.setOnClickListener {
+            selectReplyMethod(REPLY_METHOD_MANUAL)
+        }
+
+        // Manual Settings Icon - Edit manual reply
+        manualSettingsIcon?.setOnClickListener {
+            showEditAutoReplyDialog()
+        }
+
+        // Other AI Card - Select BYOK method
+        otherAiProviderCard?.setOnClickListener {
+            selectReplyMethod(REPLY_METHOD_BYOK)
+        }
+
+        // Other AI Settings Icon - Navigate to configuration
+        btnOtherAiEdit?.setOnClickListener {
+            val intent = Intent(this, OtherAiConfigurationActivity::class.java)
+            otherAiConfigLauncher.launch(intent)
+        }
+    }
+
+    /**
+     * Centralized method to select a reply method and update UI
+     */
+    private fun selectReplyMethod(method: String) {
+        // Save the selected method to preferences
+        preferencesManager?.setSelectedReplyMethod(method)
+
+        // Update preferences based on selected method
+        when (method) {
+            REPLY_METHOD_MANUAL -> {
+                preferencesManager?.setEnableOpenAIReplies(false)
+            }
+            REPLY_METHOD_BYOK -> {
+                preferencesManager?.setEnableOpenAIReplies(true)
+                // Set a placeholder if no API key exists to mark BYOK mode
+                if (preferencesManager?.openAIApiKey.isNullOrEmpty()) {
+                    preferencesManager?.saveOpenAIApiKey("PENDING_CONFIGURATION")
+                }
+            }
+        }
+
+        // Update UI to reflect the selection
         updateCardExpansionState()
     }
 
+    /**
+     * Restore the previously selected reply method from preferences.
+     * For existing users upgrading, infer the method from current settings.
+     */
+    private fun restoreSelectedReplyMethod() {
+        var savedMethod = preferencesManager?.getSelectedReplyMethod()
+
+        // Migration for existing users: If no saved method, infer from current state
+        if (savedMethod == REPLY_METHOD_MANUAL && preferencesManager?.isOpenAIRepliesEnabled == true) {
+            savedMethod = REPLY_METHOD_BYOK
+
+            // Save the inferred method for future
+            preferencesManager?.setSelectedReplyMethod(savedMethod)
+        }
+
+        // Sync preferences with saved method
+        when (savedMethod) {
+            REPLY_METHOD_MANUAL -> {
+                preferencesManager?.setEnableOpenAIReplies(false)
+            }
+            REPLY_METHOD_BYOK -> {
+                preferencesManager?.setEnableOpenAIReplies(true)
+            }
+        }
+
+        // Update UI
+        updateCardExpansionState()
+    }
+
+    /**
+     * Validate and save the selected reply method configuration
+     */
+    private fun handleSaveClick() {
+        val selectedMethod = preferencesManager?.getSelectedReplyMethod() ?: REPLY_METHOD_MANUAL
+
+        // Validate the selected method is properly configured
+        when (selectedMethod) {
+            REPLY_METHOD_MANUAL -> {
+                // Validate manual reply text
+                val replyText = autoReplyText?.text
+                if (!CustomRepliesData.isValidCustomReply(replyText)) {
+                    Toast.makeText(
+                        this,
+                        "Please enter a valid auto reply message",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return
+                }
+                // Save manual reply
+                customRepliesData?.set(replyText)
+                preferencesManager?.setEnableOpenAIReplies(false)
+            }
+            REPLY_METHOD_BYOK -> {
+                // Validate BYOK configuration
+                val apiKey = preferencesManager?.openAIApiKey
+                if (apiKey.isNullOrEmpty() || apiKey == "PENDING_CONFIGURATION") {
+                    Toast.makeText(
+                        this,
+                        "Please configure your AI provider settings",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+                preferencesManager?.setEnableOpenAIReplies(true)
+            }
+        }
+
+        // Save successful, navigate back
+        onNavigateUp()
+    }
+
     private fun updateCardExpansionState() {
-        val isAIEnabled = preferencesManager?.isOpenAIRepliesEnabled ?: false
+        val selectedMethod = preferencesManager?.getSelectedReplyMethod() ?: REPLY_METHOD_MANUAL
         val hasApiKey = !preferencesManager?.openAIApiKey.isNullOrEmpty() &&
                         preferencesManager?.openAIApiKey != "PENDING_CONFIGURATION"
 
@@ -185,15 +269,37 @@ class CustomReplyEditorActivity : BaseActivity() {
             resources.displayMetrics
         ).toInt()
 
-        // Determine which card should be selected/expanded
-        val isManualSelected = !isAIEnabled
-        val isByokSelected = isAIEnabled
+        // Get colors for stroke
+        val primaryColor = getThemeColor(com.google.android.material.R.attr.colorPrimary)
+        val defaultStrokeColor = 0xFF38383A.toInt() // Gray color for unselected
+
+        // Determine which card is selected based on saved preference
+        val isManualSelected = selectedMethod == REPLY_METHOD_MANUAL
+        val isByokSelected = selectedMethod == REPLY_METHOD_BYOK
 
         // Update Manual Replies Card
-        manualRepliesCard?.strokeWidth = if (isManualSelected) selectedStrokeWidth else unselectedStrokeWidth
+        manualRepliesCard?.apply {
+            strokeWidth = if (isManualSelected) selectedStrokeWidth else unselectedStrokeWidth
+            strokeColor = if (isManualSelected) primaryColor else defaultStrokeColor
+        }
+        // Show/hide manual check icon
+        manualCheckIcon?.visibility = if (isManualSelected) android.view.View.VISIBLE else android.view.View.GONE
+
+        // Show/hide manual expanded content (text input)
+        if (isManualSelected) {
+            autoReplyText?.visibility = android.view.View.VISIBLE
+            autoReplyText?.setText(customRepliesData?.get())
+        } else {
+            autoReplyText?.visibility = android.view.View.GONE
+        }
 
         // Update Bring Your Own Key Card
-        otherAiProviderCard?.strokeWidth = if (isByokSelected) selectedStrokeWidth else unselectedStrokeWidth
+        otherAiProviderCard?.apply {
+            strokeWidth = if (isByokSelected) selectedStrokeWidth else unselectedStrokeWidth
+            strokeColor = if (isByokSelected) primaryColor else defaultStrokeColor
+        }
+        // Show/hide BYOK check icon
+        otherAiCheckIcon?.visibility = if (isByokSelected) android.view.View.VISIBLE else android.view.View.GONE
 
         if (isByokSelected) {
             // Show expanded content for BYOK
@@ -217,6 +323,12 @@ class CustomReplyEditorActivity : BaseActivity() {
             // Collapse BYOK card when not selected
             otherAiExpandedContent?.visibility = android.view.View.GONE
         }
+    }
+
+    private fun getThemeColor(attr: Int): Int {
+        val typedValue = TypedValue()
+        theme.resolveAttribute(attr, typedValue, true)
+        return typedValue.data
     }
 
     private fun showEditAutoReplyDialog() {
