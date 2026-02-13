@@ -122,7 +122,7 @@ public class OpenAIReplyProvider implements ReplyProvider {
     }
 
     private boolean isEligibleForOpenAI(String incomingMessage) {
-        if (!preferencesManager.isOpenAIRepliesEnabled()) {
+        if (!preferencesManager.isByokRepliesEnabled()) {
             Log.d(TAG, "AI replies disabled in settings.");
             return false;
         }
@@ -130,7 +130,8 @@ public class OpenAIReplyProvider implements ReplyProvider {
             Log.d(TAG, "Incoming message empty, skipping AI reply.");
             return false;
         }
-        if (TextUtils.isEmpty(preferencesManager.getOpenAIApiKey())) {
+        String apiKey = preferencesManager.getOpenAIApiKey();
+        if (TextUtils.isEmpty(apiKey) || "PENDING_CONFIGURATION".equals(apiKey)) {
             Log.d(TAG, "AI API key missing.");
             return false;
         }

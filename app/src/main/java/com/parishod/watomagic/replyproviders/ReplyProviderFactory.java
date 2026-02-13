@@ -19,8 +19,13 @@ public final class ReplyProviderFactory {
         if (preferencesManager.isBotJsEnabled()) {
             return new BotJsReplyProvider();
         }
-        if (preferencesManager.isOpenAIRepliesEnabled()) {
-            return new OpenAIReplyProvider(preferencesManager);
+        if (preferencesManager.isByokRepliesEnabled()) {
+            String apiKey = preferencesManager.getOpenAIApiKey();
+            boolean hasKey = apiKey != null && !apiKey.trim().isEmpty()
+                    && !"PENDING_CONFIGURATION".equals(apiKey);
+            if (hasKey) {
+                return new OpenAIReplyProvider(preferencesManager);
+            }
         }
         return new StaticReplyProvider();
     }

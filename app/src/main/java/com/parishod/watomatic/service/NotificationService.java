@@ -282,12 +282,11 @@ public class NotificationService extends NotificationListenerService {
         PreferencesManager preferencesManager = PreferencesManager.getPreferencesInstance(this);
         CustomRepliesData customRepliesData = CustomRepliesData.getInstance(this);
         String replyText = customRepliesData.getTextToSendOrElse();
-        if (preferencesManager.isOpenAIRepliesEnabled()) {
+        if (preferencesManager.isAnyAiRepliesEnabled()) {
             replyText = getString(R.string.auto_reply_default_message);
         }
         final String fallbackReplyText = replyText;
         final boolean isGroup = isGroup(sbn);
-
         CharSequence incomingMessageChars = sbn.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
         String incomingMessage = (incomingMessageChars != null) ? incomingMessageChars.toString() : null;
 

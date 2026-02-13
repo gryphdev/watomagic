@@ -138,7 +138,7 @@ public class CustomRepliesData {
 
         String currentText;
         // Check if AI is enabled (covers BYOK)
-        if (preferencesManager.isOpenAIRepliesEnabled()) {
+        if (preferencesManager.isAnyAiRepliesEnabled()) {
             currentText = aiDefaultMessage;
         } else {
             currentText = getOrElse(regularDefaultMessage);
