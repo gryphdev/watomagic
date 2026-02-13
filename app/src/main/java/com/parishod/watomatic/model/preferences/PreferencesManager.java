@@ -50,7 +50,8 @@ public class PreferencesManager {
     private final String KEY_OPENAI_API_KEY = "pref_openai_api_key";
     private final String KEY_OPENAI_API_SOURCE = "pref_openai_api_source";
     private final String KEY_OPENAI_CUSTOM_API_URL = "pref_openai_custom_api_url";
-    private final String KEY_ENABLE_OPENAI_REPLIES = "pref_enable_openai_replies";
+    private final String KEY_ENABLE_OPENAI_REPLIES = "pref_enable_openai_replies"; // Deprecated - kept for migration
+    private final String KEY_ENABLE_BYOK_REPLIES = "pref_enable_byok_replies";
     private final String KEY_OPENAI_SELECTED_MODEL = "pref_openai_selected_model";
     private final String KEY_OPENAI_LAST_PERSISTENT_ERROR_MESSAGE = "pref_openai_last_persistent_error_message";
     private final String KEY_OPENAI_LAST_PERSISTENT_ERROR_TIMESTAMP = "pref_openai_last_persistent_error_timestamp";
@@ -59,7 +60,6 @@ public class PreferencesManager {
     private final String KEY_IS_GUEST_MODE = "pref_is_guest_mode";
     private final String KEY_FIREBASE_TOKEN = "pref_firebase_token";
     private final String KEY_USER_EMAIL = "pref_user_email";
-    private final String KEY_SELECTED_REPLY_METHOD = "pref_selected_reply_method";
     private final String KEY_BOT_JS_ENABLED = "pref_bot_js_enabled";
     private final String KEY_BOT_JS_URL = "pref_bot_js_url";
     private final String KEY_BOT_JS_AUTO_UPDATE = "pref_bot_js_auto_update";
@@ -464,15 +464,45 @@ public class PreferencesManager {
         editor.apply();
     }
 
+    /**
+     * @deprecated Use {@link #setEnableByokReplies(boolean)} instead.
+     */
+    @Deprecated
     public void setEnableOpenAIReplies(boolean enabled) {
+        setEnableByokReplies(enabled);
+    }
+
+    /**
+     * @deprecated Use {@link #isByokRepliesEnabled()} instead.
+     */
+    @Deprecated
+    public boolean isOpenAIRepliesEnabled() {
+        return isByokRepliesEnabled();
+    }
+
+    public void setEnableByokReplies(boolean enabled) {
         SharedPreferences.Editor editor = _sharedPrefs.edit();
+        editor.putBoolean(KEY_ENABLE_BYOK_REPLIES, enabled);
+        // Keep the legacy key in sync so downgrades and old tests keep working.
         editor.putBoolean(KEY_ENABLE_OPENAI_REPLIES, enabled);
         editor.apply();
     }
 
-    public boolean isOpenAIRepliesEnabled() {
+    public boolean isByokRepliesEnabled() {
+        if (_sharedPrefs.contains(KEY_ENABLE_BYOK_REPLIES)) {
+            return _sharedPrefs.getBoolean(KEY_ENABLE_BYOK_REPLIES, false);
+        }
+        // Migration: before the split there was a single AI toggle.
         return _sharedPrefs.getBoolean(KEY_ENABLE_OPENAI_REPLIES, false);
     }
+
+    /**
+     * Returns true if any AI reply mode is enabled. The fork only ships BYOK.
+     */
+    public boolean isAnyAiRepliesEnabled() {
+        return isByokRepliesEnabled();
+    }
+
     public void setOpenAIRepliesEnabled(boolean enabled) {
         SharedPreferences.Editor editor = _sharedPrefs.edit();
         editor.putBoolean(KEY_ENABLE_OPENAI_REPLIES, enabled);
@@ -779,16 +809,5 @@ public class PreferencesManager {
 
     public String getBotJsEnvVars() {
         return _sharedPrefs.getString(KEY_BOT_JS_ENV_VARS, "");
-    }
-
-    // Reply Method Selection - "manual" or "byok"
-    public String getSelectedReplyMethod() {
-        return _sharedPrefs.getString(KEY_SELECTED_REPLY_METHOD, "manual");
-    }
-
-    public void setSelectedReplyMethod(String method) {
-        SharedPreferences.Editor editor = _sharedPrefs.edit();
-        editor.putString(KEY_SELECTED_REPLY_METHOD, method);
-        editor.apply();
     }
 }
