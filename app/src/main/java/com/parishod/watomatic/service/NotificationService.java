@@ -285,6 +285,10 @@ public class NotificationService extends NotificationListenerService {
         if (preferencesManager.isAnyAiRepliesEnabled()) {
             replyText = getString(R.string.auto_reply_default_message);
         }
+        String configuredFallback = preferencesManager.getFallbackMessage();
+        if (configuredFallback != null && !configuredFallback.trim().isEmpty()) {
+            replyText = configuredFallback;
+        }
         final String fallbackReplyText = replyText;
         final boolean isGroup = isGroup(sbn);
         CharSequence incomingMessageChars = sbn.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
