@@ -564,8 +564,9 @@ public class PreferencesManager {
         editor.apply();
     }
 
+
     public String getFallbackMessage() {
-        return _sharedPrefs.getString(KEY_FALLBACK_MESSAGE, null);
+        return _sharedPrefs.getString(KEY_FALLBACK_MESSAGE, "");
     }
 
     public void saveFallbackMessage(String message) {
