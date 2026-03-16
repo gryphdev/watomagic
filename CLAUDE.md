@@ -408,3 +408,65 @@ All core features have been implemented and migrated to Rhino as of 2026-12-02:
 ## Project Context
 
 This is a **fork with a specific mission**: Add JavaScript bot capability to Watomatic while staying mergeable with upstream. The extensive documentation in `docs/` was created during planning - use it as reference but don't feel obligated to implement every detail. **Pragmatism over perfectionism.**
+
+## Upstream test notes (from upstream CLAUDE.md)
+
+### Generating a coverage report (unit tests)
+
+```bash
+./gradlew jacocoUnitTestReport
+```
+
+HTML: `app/build/reports/jacoco/jacocoUnitTestReport/html/index.html`
+XML: `app/build/reports/jacoco/jacocoUnitTestReport/jacocoUnitTestReport.xml`
+
+JaCoCo's overall project number is low because it includes Activities, Fragments and
+Services that cannot be unit-tested, and Robolectric's sandbox class loader strips the
+offline-instrumentation probes. Treat the number as a regression guard, not a target.
+
+### Test architecture
+
+| Test type | Runner | Location | Use for |
+|---|---|---|---|
+| Unit (JVM) | JUnit4 | `src/test/` | Pure logic, no Android |
+| Unit (Android) | Robolectric | `src/test/` | Classes that need Context, SharedPreferences, etc. |
+| Instrumentation | AndroidJUnit4 | `src/androidTest/` | Real device: UI, Keystore, etc. |
+
+**Test isolation:** `PreferencesManager` and `CustomRepliesData` are singletons. Both expose
+`@VisibleForTesting resetInstance()` methods. Tests call these in `@Before`/`@After` and also
+clear SharedPreferences directly to guarantee a fresh state.
+
+**Robolectric config:** All Robolectric test classes use `@Config(sdk = [28])` to avoid
+resource-resolution failures with newer SDK levels.
+
+### Dependencies (key test libs)
+
+| Library | Version | Purpose |
+|---|---|---|
+| `junit` | 4.13.2 | Test runner and assertions |
+| `robolectric` | 4.18.1 | Android JVM testing |
+| `mockito-kotlin` | 5.4.0 | Kotlin-idiomatic mocking |
+| `androidx.test.core` | 1.7.0 | `ApplicationProvider.getApplicationContext()` |
+| `espresso-core` | 3.6.1 | Instrumentation UI assertions |
+
+### Common issues
+
+**`JAVA_HOME` not found / `java: command not found`**
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+```
+
+**`Resources$NotFoundException` in Robolectric tests**
+- All Robolectric test classes must have `@Config(sdk = [28])`.
+- Production code (`PreferencesManager`, `CustomRepliesData`) wraps `getString(R.string.*)`
+  calls in try-catch and falls back to hardcoded defaults when resources are unavailable.
+
+**`NoClassDefFoundError` / `ExceptionInInitializerError` for `KeyGenParameterSpec`**
+- The Android Keystore hardware is unavailable in JVM test environments.
+- `PreferencesManager` catches both `Exception` and `Error` when initializing
+  `EncryptedSharedPreferences`, falling back to `_encryptedSharedPrefs = null`.
+
+**Tests passing locally but not in CI**
+- Ensure the CI image has Android SDK with API 28 platform installed.
+- Use the `Default` flavor for CI (`testDefaultDebugUnitTest`), not `GooglePlay`
+  (which requires `google-services.json`).
