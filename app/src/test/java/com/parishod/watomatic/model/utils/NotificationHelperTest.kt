@@ -68,6 +68,8 @@ class NotificationHelperTest {
         helper.sendNotification("User123", "Hello", "com.whatsapp")
         val notifications = shadowNm.allNotifications
         assert(notifications.isNotEmpty()) { "Expected at least one notification" }
+        // Check ALL notifications — order may differ between local and CI Robolectric.
+        // The individual notification has the title; the summary notification may not.
         val anyTitleContainsWhatsApp = notifications.any { notification ->
             val title = notification.extras?.getString("android.title") ?: ""
             title.contains("WhatsApp")
