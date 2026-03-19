@@ -1,6 +1,7 @@
 package com.parishod.watomagic.service;
 
 import android.app.PendingIntent;
+import android.content.res.Resources;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -284,7 +285,11 @@ public class NotificationService extends NotificationListenerService {
         CustomRepliesData customRepliesData = CustomRepliesData.getInstance(this);
         String replyText = customRepliesData.getTextToSendOrElse();
         if (preferencesManager.isAnyAiRepliesEnabled()) {
-            replyText = getString(R.string.auto_reply_default_message);
+            try {
+                replyText = getString(R.string.auto_reply_default_message);
+            } catch (Resources.NotFoundException e) {
+                replyText = "I am currently busy. Will reply later.";
+            }
         }
         String configuredFallback = preferencesManager.getFallbackMessage();
         if (configuredFallback != null && !configuredFallback.trim().isEmpty()) {
