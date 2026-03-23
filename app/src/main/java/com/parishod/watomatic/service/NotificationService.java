@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.text.SpannableString;
 import android.text.TextUtils;
 import android.util.Log;
 import android.widget.Toast;
@@ -31,7 +30,6 @@ import com.parishod.watomagic.replyproviders.ReplyProvider;
 import com.parishod.watomagic.replyproviders.ReplyProviderFactory;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 
-import static java.lang.Math.max;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -97,6 +95,20 @@ public class NotificationService extends NotificationListenerService {
     };
 
     private DbUtils dbUtils;
+    private NotificationReplyDecider replyDecider;
+
+    private NotificationReplyDecider getReplyDecider() {
+        if (replyDecider == null) {
+            if (dbUtils == null) {
+                dbUtils = new DbUtils(getApplicationContext());
+            }
+            replyDecider = new NotificationReplyDecider(
+                    PreferencesManager.getPreferencesInstance(this),
+                    dbUtils,
+                    ContactsHelper.Companion.getInstance(this));
+        }
+        return replyDecider;
+    }
 
     private final NotificationDeduplicator notificationDeduplicator = new NotificationDeduplicator();
 
@@ -129,7 +141,8 @@ public class NotificationService extends NotificationListenerService {
         try {
             getReplyExecutor().execute(() -> {
                 try {
-                    if (canReply(sbn) && shouldReply(sbn)) {
+                    NotificationReplyDecider decider = getReplyDecider();
+                    if (decider.canReply(sbn) && decider.shouldReply(sbn)) {
                         if (isDuplicateNotification(sbn)) {
                             Log.d(TAG, "Skipping duplicate notification update");
                             return;
@@ -157,42 +170,6 @@ public class NotificationService extends NotificationListenerService {
         super.onDestroy();
     }
 
-    private boolean canReply(StatusBarNotification sbn) {
-        return isServiceEnabled() &&
-                isSupportedPackage(sbn) &&
-                NotificationUtils.isNewNotification(sbn) &&
-                isGroupMessageAndReplyAllowed(sbn) &&
-                canSendReplyNow(sbn);
-    }
-
-    private boolean shouldReply(StatusBarNotification sbn) {
-        PreferencesManager prefs = PreferencesManager.getPreferencesInstance(this);
-        boolean isGroup = isGroup(sbn);
-
-        //Check contact based replies
-        if (prefs.isContactReplyEnabled() && !isGroup) {
-            //Title contains sender name (at least on WhatsApp)
-            String senderName = sbn.getNotification().extras.getString("android.title");
-            //Check if should reply to contact
-            boolean isNameSelected =
-                    (ContactsHelper.Companion.getInstance(this).hasContactPermission()
-                            && prefs.getReplyToNames().contains(senderName)) ||
-                            prefs.getCustomReplyNames().contains(senderName);
-            if ((isNameSelected && prefs.isContactReplyBlacklistMode()) ||
-                    !isNameSelected && !prefs.isContactReplyBlacklistMode()) {
-                //If contact is on the list and contact reply is on blacklist mode, 
-                // or contact is not in the list and reply is on whitelist mode,
-                // we don't want to reply
-                return false;
-            }
-        }
-
-        //Check more conditions on future feature implementations
-
-        //If we got here, all conditions to reply are met
-        return true;
-    }
-
     /**
      * Detecta el repost de WhatsApp (mismo key + body, pocos segundos después) para no
      * ejecutar dos veces el provider. Debe llamarse después de canReply/shouldReply, no antes.
@@ -209,6 +186,10 @@ public class NotificationService extends NotificationListenerService {
             key = sbn.getPackageName() + "|" + sbn.getId() + "|" + sbn.getTag();
         }
         return notificationDeduplicator.isDuplicate(key, text, sbn.getPostTime());
+    }
+
+    private boolean isGroup(StatusBarNotification sbn) {
+        return sbn.getNotification().extras.getBoolean("android.isGroupConversation", false);
     }
 
     @Override
@@ -368,53 +349,8 @@ public class NotificationService extends NotificationListenerService {
         return (System.currentTimeMillis() - PreferencesManager.getPreferencesInstance(this).getLastPurgedTime()) > daysBeforePurgeInMS;
     }
 
-    private boolean isSupportedPackage(StatusBarNotification sbn) {
-        return PreferencesManager.getPreferencesInstance(this)
-                .getEnabledApps()
-                .contains(sbn.getPackageName());
-    }
-
-    private boolean canSendReplyNow(StatusBarNotification sbn) {
-        // Do not reply to consecutive notifications from same person/group that arrive in below time
-        // This helps to prevent infinite loops when users on both end uses watomagic or similar app
-        int DELAY_BETWEEN_REPLY_IN_MILLISEC = 10 * 1000;
-
-        String title = NotificationUtils.getTitle(sbn);
-        String selfDisplayName = sbn.getNotification().extras.getString("android.selfDisplayName");
-        if (title != null && title.equalsIgnoreCase(selfDisplayName)) { //to protect double reply in case where if notification is not dismissed and existing notification is updated with our reply
-            return false;
-        }
-        if (dbUtils == null) {
-            dbUtils = new DbUtils(getApplicationContext());
-        }
-        long timeDelay = PreferencesManager.getPreferencesInstance(this).getAutoReplyDelay();
-        return (System.currentTimeMillis() - dbUtils.getLastRepliedTime(sbn.getPackageName(), title) >= max(timeDelay, DELAY_BETWEEN_REPLY_IN_MILLISEC));
-    }
-
-    private boolean isGroupMessageAndReplyAllowed(StatusBarNotification sbn) {
-        if (isGroup(sbn)) {
-            // Los grupos se observan (bot.js -> ignored_reason=group); sendReply nunca responde.
-            return true;
-        }
-        String rawTitle = NotificationUtils.getTitleRaw(sbn);
-        //android.text returning SpannableString
-        SpannableString rawText = SpannableString.valueOf("" + sbn.getNotification().extras.get("android.text"));
-        // Detect possible group media message by checking for colon and a media placeholder
-        // (image, document, audio or video) instead of only the camera emoji #181
-        String rawTextValue = rawText != null ? rawText.toString() : null;
-        boolean isPossiblyAnImageGrpMsg = ((rawTitle != null) && (": ".contains(rawTitle) || "@ ".contains(rawTitle)))
-                && com.parishod.watomagic.botjs.MediaPlaceholderDetector.detectMediaKind(
-                        sbn.getPackageName(), rawTextValue) != null;
-        return !isPossiblyAnImageGrpMsg;
-    }
-
-    private boolean isGroup(StatusBarNotification sbn) {
-        return sbn.getNotification().extras.getBoolean("android.isGroupConversation", false);
-    }
-
-    private boolean isServiceEnabled() {
-        return PreferencesManager.getPreferencesInstance(this).isServiceEnabled();
-    }
+    // Decision logic (canReply, shouldReply, isSupportedPackage, canSendReplyNow,
+    // isGroupMessageAndReplyAllowed, isServiceEnabled) is in NotificationReplyDecider.
 
     @Override
     public void onListenerDisconnected() {
