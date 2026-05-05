@@ -1,5 +1,9 @@
 package com.parishod.watomagic.service;
 
+import static com.parishod.watomagic.model.utils.Constants.CUSTOM_AI_PROVIDER_NAME;
+import static com.parishod.watomagic.model.utils.Constants.DEFAULT_LLM_MODEL;
+import static com.parishod.watomagic.model.utils.Constants.DEFAULT_LLM_PROMPT;
+
 import android.app.PendingIntent;
 import android.content.res.Resources;
 import android.content.ComponentName;
