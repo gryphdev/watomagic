@@ -44,7 +44,8 @@ public class OpenAIReplyProvider implements ReplyProvider {
     private static final String DEFAULT_BASE_URL = "https://api.openai.com/";
     private static final String PROVIDER_CLAUDE = "Claude";
     private static final String PROVIDER_GEMINI = "Gemini";
-    private static final String PROVIDER_CUSTOM = "Custom";
+    private static final String PROVIDER_CUSTOM = Constants.CUSTOM_AI_PROVIDER_NAME;
+    private static final String LEGACY_PROVIDER_CUSTOM = "Custom";
 
     private final PreferencesManager preferencesManager;
 
@@ -93,7 +94,7 @@ public class OpenAIReplyProvider implements ReplyProvider {
                 return known;
             }
         }
-        if (PROVIDER_CUSTOM.equalsIgnoreCase(provider)) {
+        if (PROVIDER_CUSTOM.equalsIgnoreCase(provider) || LEGACY_PROVIDER_CUSTOM.equalsIgnoreCase(provider)) {
             return PROVIDER_CUSTOM;
         }
         return provider;
