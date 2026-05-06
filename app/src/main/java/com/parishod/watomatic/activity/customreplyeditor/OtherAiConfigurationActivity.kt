@@ -7,7 +7,6 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
-import android.util.Patterns
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -21,6 +20,7 @@ import com.parishod.watomagic.R
 import com.parishod.watomagic.model.preferences.PreferencesManager
 import com.parishod.watomagic.model.utils.Constants
 import com.parishod.watomagic.model.utils.Constants.CUSTOM_AI_PROVIDER_NAME
+import com.parishod.watomagic.model.utils.UrlValidator
 import com.parishod.watomagic.network.OpenAIService
 import com.parishod.watomagic.network.RetrofitInstance
 import com.parishod.watomagic.network.model.openai.OpenAIModelsResponse
@@ -28,7 +28,7 @@ import com.parishod.watomagic.utils.UnsavedChangesDialog
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
-import java.net.URI
+
 
 class OtherAiConfigurationActivity : AppCompatActivity() {
 
@@ -240,19 +240,9 @@ class OtherAiConfigurationActivity : AppCompatActivity() {
 
     /**
      * Validates that the given URL is well-formed and uses http or https scheme.
+     * Delegates to [UrlValidator] for testability.
      */
-    private fun isValidUrl(url: String): Boolean {
-        if (url.isBlank()) return false
-        // Must start with http:// or https://
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return false
-        return try {
-            val uri = URI(url)
-            // Must have a valid host
-            !uri.host.isNullOrBlank()
-        } catch (e: Exception) {
-            false
-        }
-    }
+    private fun isValidUrl(url: String): Boolean = UrlValidator.isValidUrl(url)
 
     /**
      * Schedules a debounced fetchModels call. Cancels any pending debounce
