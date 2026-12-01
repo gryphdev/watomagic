@@ -23,6 +23,7 @@ public class NotificationData {
     @NonNull
     private final List<AttachmentInfo> attachments;
     private final boolean mediaPlaceholder;
+    private final boolean group;
 
     public NotificationData(StatusBarNotification statusBarNotification,
                             NotificationWear notificationWear,
@@ -47,12 +48,24 @@ public class NotificationData {
                             String fallbackReply,
                             @NonNull List<AttachmentInfo> attachments,
                             boolean mediaPlaceholder) {
+        this(statusBarNotification, notificationWear, incomingMessage, fallbackReply,
+             attachments, mediaPlaceholder, false);
+    }
+
+    public NotificationData(StatusBarNotification statusBarNotification,
+                            NotificationWear notificationWear,
+                            @Nullable String incomingMessage,
+                            String fallbackReply,
+                            @NonNull List<AttachmentInfo> attachments,
+                            boolean mediaPlaceholder,
+                            boolean isGroup) {
         this.statusBarNotification = statusBarNotification;
         this.notificationWear = notificationWear;
         this.incomingMessage = incomingMessage;
         this.fallbackReply = fallbackReply;
         this.attachments = attachments != null ? attachments : Collections.emptyList();
         this.mediaPlaceholder = mediaPlaceholder;
+        this.group = isGroup;
     }
 
     public StatusBarNotification getStatusBarNotification() {
@@ -79,5 +92,9 @@ public class NotificationData {
 
     public boolean isMediaPlaceholder() {
         return mediaPlaceholder;
+    }
+
+    public boolean isGroup() {
+        return group;
     }
 }

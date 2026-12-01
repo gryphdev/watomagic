@@ -28,15 +28,25 @@ import java.io.IOException;
 public class BotJsReplyProvider implements ReplyProvider {
     private static final String TAG = "BotJsReplyProvider";
     private static final String BOT_FILE_NAME = "active-bot.js";
-    private static final int MAX_EXECUTIONS_PER_MINUTE = 100;
+    // Presupuestos separados: ráfagas de grupos no deben ahogar a los directos
+    private static final int MAX_DIRECT_EXECUTIONS_PER_MINUTE = 100;
+    private static final int MAX_GROUP_EXECUTIONS_PER_MINUTE = 30;
     private static final long RATE_LIMIT_WINDOW_MS = 60000; // 1 minuto
-    
-    // Rate limiter compartido para todas las instancias
-    private static final RateLimiter rateLimiter = new RateLimiter(
-        MAX_EXECUTIONS_PER_MINUTE, 
+
+    // Rate limiters compartidos para todas las instancias
+    private static final RateLimiter directRateLimiter = new RateLimiter(
+        MAX_DIRECT_EXECUTIONS_PER_MINUTE,
         RATE_LIMIT_WINDOW_MS
     );
-    
+    private static final RateLimiter groupRateLimiter = new RateLimiter(
+        MAX_GROUP_EXECUTIONS_PER_MINUTE,
+        RATE_LIMIT_WINDOW_MS
+    );
+
+    static RateLimiter rateLimiterFor(boolean isGroup) {
+        return isGroup ? groupRateLimiter : directRateLimiter;
+    }
+
     private final Gson gson = new Gson();
 
     @Override
@@ -56,8 +66,8 @@ public class BotJsReplyProvider implements ReplyProvider {
                     BotLogCapture.addLog("info", notifInfo);
                 }
 
-                // Verificar rate limiting
-                if (!rateLimiter.tryAcquire()) {
+                // Verificar rate limiting (presupuesto propio para grupos)
+                if (!rateLimiterFor(notificationData.isGroup()).tryAcquire()) {
                     Log.w(TAG, "Rate limit exceeded, skipping bot execution");
                     if (BotLogCapture.isEnabled()) {
                         BotLogCapture.addLog("warn", "Rate limit exceeded - bot execution skipped");
@@ -118,54 +128,7 @@ public class BotJsReplyProvider implements ReplyProvider {
                         BotLogCapture.addLog("info", String.format("Bot returned action: %s", action));
                     }
 
-                    // Manejar acción
-                    switch (action) {
-                        case "REPLY":
-                            if (responseObj.has("replyText")) {
-                                String replyText = responseObj.get("replyText").getAsString();
-
-                                if (BotLogCapture.isEnabled()) {
-                                    BotLogCapture.addLog("info", String.format("Sending reply: %s", replyText));
-                                }
-
-                                callback.onSuccess(replyText);
-                            } else {
-                                Log.e(TAG, "REPLY action missing replyText");
-                                if (BotLogCapture.isEnabled()) {
-                                    BotLogCapture.addLog("error", "REPLY action missing replyText field");
-                                }
-                                callback.onFailure("Bot response missing replyText");
-                            }
-                            break;
-
-                        case "DISMISS":
-                            if (BotLogCapture.isEnabled()) {
-                                BotLogCapture.addLog("info", "Bot requested DISMISS - notification will be dismissed");
-                            }
-                            callback.onFailure("DISMISS");
-                            break;
-
-                        case "KEEP":
-                            if (BotLogCapture.isEnabled()) {
-                                BotLogCapture.addLog("info", "Bot requested KEEP - no action taken");
-                            }
-                            callback.onFailure("KEEP");
-                            break;
-
-                        case "SNOOZE":
-                            if (BotLogCapture.isEnabled()) {
-                                BotLogCapture.addLog("info", "Bot requested SNOOZE - notification will be snoozed");
-                            }
-                            callback.onFailure("SNOOZE");
-                            break;
-
-                        default:
-                            Log.e(TAG, "Unknown bot action: " + action);
-                            if (BotLogCapture.isEnabled()) {
-                                BotLogCapture.addLog("error", String.format("Unknown bot action: %s", action));
-                            }
-                            callback.onFailure("Unknown action: " + action);
-                    }
+                    dispatchAction(action, responseObj, callback);
                 } finally {
                     engine.cleanup();
                 }
@@ -186,6 +149,60 @@ public class BotJsReplyProvider implements ReplyProvider {
                 callback.onFailure("Bot execution error: " + e.getMessage());
             }
         }).start();
+    }
+
+    /**
+     * Traduce la acción devuelta por el bot al callback. Extraído para poder testear
+     * el contrato (KEEP => onFailure("KEEP")) sin ejecutar QuickJS.
+     */
+    static void dispatchAction(String action, JsonObject responseObj, ReplyCallback callback) {
+        switch (action) {
+            case "REPLY":
+                if (responseObj.has("replyText")) {
+                    String replyText = responseObj.get("replyText").getAsString();
+
+                    if (BotLogCapture.isEnabled()) {
+                        BotLogCapture.addLog("info", String.format("Sending reply: %s", replyText));
+                    }
+
+                    callback.onSuccess(replyText);
+                } else {
+                    Log.e(TAG, "REPLY action missing replyText");
+                    if (BotLogCapture.isEnabled()) {
+                        BotLogCapture.addLog("error", "REPLY action missing replyText field");
+                    }
+                    callback.onFailure("Bot response missing replyText");
+                }
+                break;
+
+            case "DISMISS":
+                if (BotLogCapture.isEnabled()) {
+                    BotLogCapture.addLog("info", "Bot requested DISMISS - notification will be dismissed");
+                }
+                callback.onFailure("DISMISS");
+                break;
+
+            case "KEEP":
+                if (BotLogCapture.isEnabled()) {
+                    BotLogCapture.addLog("info", "Bot requested KEEP - no action taken");
+                }
+                callback.onFailure("KEEP");
+                break;
+
+            case "SNOOZE":
+                if (BotLogCapture.isEnabled()) {
+                    BotLogCapture.addLog("info", "Bot requested SNOOZE - notification will be snoozed");
+                }
+                callback.onFailure("SNOOZE");
+                break;
+
+            default:
+                Log.e(TAG, "Unknown bot action: " + action);
+                if (BotLogCapture.isEnabled()) {
+                    BotLogCapture.addLog("error", String.format("Unknown bot action: %s", action));
+                }
+                callback.onFailure("Unknown action: " + action);
+        }
     }
 
     /**
