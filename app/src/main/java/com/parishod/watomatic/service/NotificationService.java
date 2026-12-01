@@ -23,15 +23,73 @@ import com.parishod.watomagic.model.utils.ContactsHelper;
 import com.parishod.watomagic.model.utils.DbUtils;
 import com.parishod.watomagic.model.utils.NotificationHelper;
 import com.parishod.watomagic.model.utils.NotificationUtils;
+import com.parishod.watomagic.replyproviders.BotJsReplyProvider;
 import com.parishod.watomagic.replyproviders.ReplyProvider;
 import com.parishod.watomagic.replyproviders.ReplyProviderFactory;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 
 import static java.lang.Math.max;
 
+import java.util.function.Consumer;
+
 public class NotificationService extends NotificationListenerService {
-    private final String TAG = NotificationService.class.getSimpleName();
-    // CustomRepliesData customRepliesData; // Will be initialized locally where needed or passed
+    private static final String TAG = NotificationService.class.getSimpleName();
+
+    /**
+     * Qué hacer con una notificación: responder, solo observar (bot JS sin enviar),
+     * responder solo si el provider da texto explícito, o descartar.
+     */
+    enum ReplyAction { SEND, OBSERVE, REPLY, DROP }
+
+    /**
+     * Decisión pura, sin Android, para poder testearla. Los grupos siempre ejecutan el provider
+     * (para que bot.js postee); el toggle solo decide si además se responde con una respuesta
+     * explícita. Los directos siguen el flujo normal.
+     */
+    static ReplyAction decideReplyAction(boolean isGroup, boolean isBotJsProvider, boolean allowGroupReply) {
+        if (!isGroup) {
+            return ReplyAction.SEND;
+        }
+        if (allowGroupReply) {
+            return ReplyAction.REPLY;
+        }
+        return isBotJsProvider ? ReplyAction.OBSERVE : ReplyAction.DROP;
+    }
+
+    /**
+     * Callback de grupo: envía solo la respuesta explícita del provider. Un fallo (KEEP, DISMISS,
+     * SNOOZE, rate limit, timeout) queda en silencio, nunca cae al mensaje default.
+     */
+    static ReplyProvider.ReplyCallback groupReplyCallback(Consumer<String> sendReply) {
+        return new ReplyProvider.ReplyCallback() {
+            @Override
+            public void onSuccess(@NonNull String reply) {
+                if (reply == null || reply.trim().isEmpty()) {
+                    Log.d(TAG, "Grupo con respuesta vacía; se suprime el envío");
+                    return;
+                }
+                sendReply.accept(reply);
+            }
+
+            @Override
+            public void onFailure(@NonNull String error) {
+                Log.d(TAG, "Grupo sin respuesta explícita: " + error);
+            }
+        };
+    }
+
+    private static final ReplyProvider.ReplyCallback NO_OP_CALLBACK = new ReplyProvider.ReplyCallback() {
+        @Override
+        public void onSuccess(@NonNull String reply) {
+            Log.d(TAG, "Grupo observado; respuesta suprimida");
+        }
+
+        @Override
+        public void onFailure(@NonNull String error) {
+            Log.d(TAG, "Grupo observado sin respuesta: " + error);
+        }
+    };
+
     private DbUtils dbUtils;
 
     @Override
@@ -52,7 +110,7 @@ public class NotificationService extends NotificationListenerService {
 
     private boolean shouldReply(StatusBarNotification sbn) {
         PreferencesManager prefs = PreferencesManager.getPreferencesInstance(this);
-        boolean isGroup = sbn.getNotification().extras.getBoolean("android.isGroupConversation");
+        boolean isGroup = isGroup(sbn);
 
         //Check contact based replies
         if (prefs.isContactReplyEnabled() && !isGroup) {
@@ -130,6 +188,7 @@ public class NotificationService extends NotificationListenerService {
         PreferencesManager preferencesManager = PreferencesManager.getPreferencesInstance(this);
         CustomRepliesData customRepliesData = CustomRepliesData.getInstance(this);
         final String fallbackReplyText = customRepliesData.getTextToSendOrElse();
+        final boolean isGroup = isGroup(sbn);
 
         CharSequence incomingMessageChars = sbn.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
         String incomingMessage = (incomingMessageChars != null) ? incomingMessageChars.toString() : null;
@@ -155,10 +214,32 @@ public class NotificationService extends NotificationListenerService {
                 incomingMessage,
                 fallbackReplyText,
                 attachments,
-                mediaPlaceholder
+                mediaPlaceholder,
+                isGroup
         );
 
         ReplyProvider provider = ReplyProviderFactory.getProvider(preferencesManager);
+        ReplyAction action = decideReplyAction(
+                isGroup,
+                provider instanceof BotJsReplyProvider,
+                preferencesManager.isGroupReplyEnabled());
+        if (action == ReplyAction.OBSERVE) {
+            // Grupo sin permiso de respuesta: ejecutar el bot para el ignored_reason=group
+            // y suprimir cualquier respuesta.
+            provider.generateReply(this, notificationData, NO_OP_CALLBACK);
+            return;
+        }
+        if (action == ReplyAction.REPLY) {
+            // Grupo con permiso: responder solo si el provider devuelve texto explícito;
+            // un onFailure se queda en silencio (nunca el mensaje default).
+            provider.generateReply(this, notificationData,
+                    groupReplyCallback(reply -> sendActualReply(sbn, notificationWear, reply)));
+            return;
+        }
+        if (action == ReplyAction.DROP) {
+            return;
+        }
+
         provider.generateReply(this, notificationData, new ReplyProvider.ReplyCallback() {
             @Override
             public void onSuccess(@NonNull String reply) {
@@ -204,17 +285,21 @@ public class NotificationService extends NotificationListenerService {
     }
 
     private boolean isGroupMessageAndReplyAllowed(StatusBarNotification sbn) {
+        if (isGroup(sbn)) {
+            // Los grupos se observan (bot.js -> ignored_reason=group); sendReply nunca responde.
+            return true;
+        }
         String rawTitle = NotificationUtils.getTitleRaw(sbn);
         //android.text returning SpannableString
         SpannableString rawText = SpannableString.valueOf("" + sbn.getNotification().extras.get("android.text"));
         // Detect possible group image message by checking for colon and text starts with camera icon #181
         boolean isPossiblyAnImageGrpMsg = ((rawTitle != null) && (": ".contains(rawTitle) || "@ ".contains(rawTitle)))
                 && ((rawText != null) && rawText.toString().contains("\uD83D\uDCF7"));
-        if (!sbn.getNotification().extras.getBoolean("android.isGroupConversation")) {
-            return !isPossiblyAnImageGrpMsg;
-        } else {
-            return PreferencesManager.getPreferencesInstance(this).isGroupReplyEnabled();
-        }
+        return !isPossiblyAnImageGrpMsg;
+    }
+
+    private boolean isGroup(StatusBarNotification sbn) {
+        return sbn.getNotification().extras.getBoolean("android.isGroupConversation", false);
     }
 
     private boolean isServiceEnabled() {

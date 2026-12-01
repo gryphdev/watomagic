@@ -546,7 +546,7 @@ public class BotJsEngine {
             builder.append("\"title\":\"").append(escape(safeString(data.getStatusBarNotification().getNotification().extras.getCharSequence("android.title")))).append("\",");
             builder.append("\"body\":\"").append(escape(safeString(data.getStatusBarNotification().getNotification().extras.getCharSequence("android.text")))).append("\",");
             builder.append("\"timestamp\":").append(data.getStatusBarNotification().getPostTime()).append(',');
-            builder.append("\"isGroup\":").append(data.getStatusBarNotification().getNotification().extras.getBoolean("android.isGroupConversation", false));
+            builder.append("\"isGroup\":").append(data.isGroup());
             builder.append(",\"isMediaPlaceholder\":").append(data.isMediaPlaceholder());
             
             // Add attachments array
