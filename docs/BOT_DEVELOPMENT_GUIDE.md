@@ -66,7 +66,8 @@ function processNotification(notification) {
 - **Rate limiting**: almacenar marca temporal en `Android.storage*`.
 - **Lists dinámicas**: usar `storageKeys()` para enumerar claves por app.
 - **HTTP síncrono**: `Android.httpRequest({ url, method, headers, body })` bloquea hasta recibir respuesta (máximo 4 segundos). Siempre devuelve texto; parsearlo con `JSON.parse`.
-- **Fallback**: en caso de error lanzar `throw new Error('motivo')`; Watomagic retornará al mensaje estático.
+- **Fallback**: en caso de error lanzar `throw new Error('motivo')`; en chats directos Watomagic retornará al mensaje estático, mientras que en grupos el error queda en silencio.
+- **Grupos**: `notification.isGroup` distingue chats grupales; en grupos solo un `REPLY` con texto no vacío responde.
 - **ES5 syntax**: Usar `var` en lugar de `const`/`let`, concatenación con `+` en lugar de template literals, `function` en lugar de arrow functions.
 
 ## 7. Testing local

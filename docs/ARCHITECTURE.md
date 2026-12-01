@@ -20,7 +20,7 @@ ReplyProviderFactory
 
 - Cada provider implementa `ReplyProvider.generateReply`.
 - `BotJsReplyProvider` serializa `NotificationData`, ejecuta el bot y traduce `BotResponse`.
-- Si BotJS falla, se usa la respuesta estática configurada.
+- En chats directos, si BotJS falla se usa la respuesta estática configurada; en grupos no hay fallback (silencio salvo un `REPLY` explícito).
 
 ## 2. Módulos principales
 
@@ -42,8 +42,9 @@ ReplyProviderFactory
 1. `NotificationService` recibe `StatusBarNotification`.
 2. Se construye `NotificationData` (incluye adjuntos si está habilitado).
 3. `ReplyProviderFactory` elige provider según preferencias.
-4. `BotJsReplyProvider` valida y ejecuta `active-bot.js` (timeout 5 s).
-5. `sendActualReply()` envía texto o aplica fallback.
+4. `decideReplyAction` resuelve por chat: `SEND` en directos; en grupos `OBSERVE` (Direct Messages Only), `REPLY` (All Messages, solo `REPLY` explícito) o `DROP` (provider no-BotJS sin toggle).
+5. `BotJsReplyProvider` valida y ejecuta `active-bot.js` (timeout 5 s).
+6. `sendActualReply()` envía texto; el fallback a la respuesta estática aplica solo a chats directos.
 
 ### Descarga y auto-update
 
@@ -55,7 +56,7 @@ ReplyProviderFactory
 
 - Timeout: 5 s por ejecución.
 - Tamaño máximo del script: 100 KB.
-- Rate limit: 100 ejecuciones/min, 3 min entre descargas de bots distintos.
+- Rate limit: 100 ejecuciones/min en chats directos y 30/min en grupos (presupuestos separados), 3 min entre descargas de bots distintos.
 - HTTP del bot: solo HTTPS.
 - Sandbox: sin filesystem arbitrario, patrones peligrosos bloqueados.
 - Adjuntos: solo lectura (notificación + SAF); respuestas solo texto.

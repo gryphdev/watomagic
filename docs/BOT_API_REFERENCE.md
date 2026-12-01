@@ -41,8 +41,10 @@
 | `snoozeMinutes` | `number` | Solo para `SNOOZE` | Minutos que la notificación debe posponerse. |
 | `reason` | `string` | No | Texto para logs y diagnósticos. |
 
+En chats **directos** `REPLY` envía `replyText`; el resto de acciones o un fallo se resuelven con la respuesta de respaldo. En **grupos** solo `REPLY` con `replyText` no vacío produce envío; `KEEP`, `DISMISS`, `SNOOZE` o una acción desconocida quedan en silencio.
+
 ### Resultados y errores
-- Si `processNotification` lanza una excepción o retorna un valor inválido, Watomagic registra `BotExecutionException` y usa el mensaje de respaldo.
+- Si `processNotification` lanza una excepción o retorna un valor inválido, Watomagic registra `BotExecutionException` y usa el mensaje de respaldo en chats directos; en grupos el fallo queda en silencio.
 - Toda respuesta debe ser serializable a JSON. Valores `undefined` se descartan automáticamente.
 
 ---
@@ -184,7 +186,7 @@ Para WhatsApp, cuando la notificación solo muestra un placeholder (ej. "📷 Fo
 |--------|---------------|--------------------|
 | `BOT_VALIDATION_FAILED` | Script demasiado grande o contiene patrones prohibidos. | Reducir tamaño y eliminar `eval`, `Function`, `__proto__`, `import()`. |
 | `BOT_TIMEOUT` | El bot no respondió en 5 s. | Optimizar reglas o cachear peticiones externas. |
-| `BOT_RATE_LIMIT` | Se superó el límite de 100 ejecuciones/min. | Añadir lógica de batching o sleeps. |
+| `BOT_RATE_LIMIT` | Se superó el presupuesto de ejecuciones por minuto (100/min en chats directos y 30/min en grupos, presupuestos separados). | Añadir lógica de batching o sleeps; en grupos no se envía nada. |
 | `HTTP_ONLY_HTTPS` | URL no segura al descargar. | Usar hosting HTTPS. |
 | `HTTP_REQUEST_BLOCKED` | Intento de usar HTTP (no HTTPS) dentro del bot. | Migrar a HTTPS. |
 
