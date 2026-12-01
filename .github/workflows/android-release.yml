@@ -148,6 +148,11 @@ jobs:
       # ============================================================
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy `tools` package was removed from the Android SDK
+          # repository; keep only platform-tools. AGP downloads the
+          # platforms/build-tools it needs.
+          packages: 'platform-tools'
 
       # ============================================================
       # STEP 6: Cache Android SDK (additional optimization)
