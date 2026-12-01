@@ -39,10 +39,12 @@ Con BotJS activo, `BotJsReplyProvider` procesa cada notificación:
 
 - `REPLY` → envía texto personalizado
 - `DISMISS` → descarta sin responder
-- `KEEP` → usa respuesta estática/OpenAI
+- `KEEP` → usa respuesta estática/OpenAI (solo en chats directos; en grupos no responde)
 - `SNOOZE` → pospone (si la app lo permite)
 
-Si el bot falla (error, timeout, rate limit), Watomagic usa el mensaje de respaldo.
+Si el bot falla (error, timeout, rate limit), en un **chat directo** Watomagic usa el mensaje de respaldo. En **grupos** no hay respaldo: `KEEP`, `DISMISS`, `SNOOZE`, una acción desconocida o un fallo quedan en silencio.
+
+**Grupos:** con **Direct Messages Only** el grupo se observa (el script corre y se registra, pero nunca se responde); con **All Messages** el grupo responde solo si el bot devuelve `REPLY` con texto no vacío. Una respuesta vacía tampoco se envía.
 
 ## Resolución de problemas
 

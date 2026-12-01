@@ -21,7 +21,7 @@ Watomagic envía una respuesta automática a todos los que te contacten en apps 
 
 - ✅ **Respuesta automática** en todas las apps de mensajería soportadas
 - ✏️ **Personalizá tu mensaje** de respuesta automática
-- 👥 **Funciona en grupos** también
+- 👥 **Grupos** — por defecto se observan (no responden); responden solo con *All Messages* y un `REPLY` explícito del bot
 - 🔒 **Respeto total por tu privacidad**
   - Sin análisis ni rastreo de datos
 - 🆓 **Gratis y código abierto**
@@ -36,8 +36,8 @@ Sistema de bots JavaScript descargables que permite personalizar completamente l
 - ✅ **Motor Rhino JavaScript** (ES5/ES6 parcial) con interoperabilidad Java↔JS completa y APIs controladas (`Android.log`, `Android.httpRequest`, storage)
 - ✅ **GUI completa** - Pantalla Material 3 para configurar, probar y gestionar bots
 - ✅ **Auto-updates** - WorkManager verificando nuevas versiones cada 6 horas
-- ✅ **Seguridad robusta** - Timeout 5s, rate limiting (100 ejecuciones/min, 3 min entre descargas), validación de patrones peligrosos
-- ✅ **Fallback automático** - Si el bot falla, usa respuesta estática/OpenAI
+- ✅ **Seguridad robusta** - Timeout 5s, rate limiting (100 ejecuciones/min en chats directos y 30/min en grupos, 3 min entre descargas), validación de patrones peligrosos
+- ✅ **Fallback automático** - En chats directos, si el bot falla usa respuesta estática/OpenAI; en grupos nunca hay fallback
 
 ### Cómo usar:
 

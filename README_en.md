@@ -21,7 +21,7 @@ Watomagic sends an automated reply to everyone who contacts you on messaging app
 
 - ✅ **Auto reply** on all supported messaging apps
 - ✏️ **Customize your auto reply** message
-- 👥 **Works in group chats** too
+- 👥 **Group chats** — observed by default (no reply); they reply only with *All Messages* and an explicit bot `REPLY`
 - 🔒 **Full respect for your privacy**
   - No analytics or data tracking
 - 🆓 **Free and open source**
@@ -36,8 +36,8 @@ Downloadable JavaScript bot system that lets you fully customize auto-reply logi
 - ✅ **Rhino JavaScript engine** (ES5/partial ES6) with full Java↔JS interoperability and controlled APIs (`Android.log`, `Android.httpRequest`, storage)
 - ✅ **Full GUI** — Material 3 screen to configure, test, and manage bots
 - ✅ **Auto-updates** — WorkManager checks for new versions every 6 hours
-- ✅ **Robust security** — 5s timeout, rate limiting (100 runs/min, 3 min between downloads), dangerous-pattern validation
-- ✅ **Automatic fallback** — If the bot fails, uses static/OpenAI reply
+- ✅ **Robust security** — 5s timeout, rate limiting (100 runs/min for direct chats and 30/min for groups, 3 min between downloads), dangerous-pattern validation
+- ✅ **Automatic fallback** — In direct chats, if the bot fails it uses the static/OpenAI reply; groups never fall back
 
 ### How to use:
 
