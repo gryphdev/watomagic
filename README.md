@@ -10,10 +10,9 @@ Watomagic envía una respuesta automática a todos los que te contacten en apps 
 
 ### 📸 [Capturas de pantalla](./media/screenshots/)
 
-| [<img src="./media/screenshots/3.png" alt="Ajustes Bot JavaScript">][scr-page-link] | [<img src="./media/screenshots/4.png" alt="Configuración de Bots">][scr-page-link] |
-|:---:|:---:|
+<p align="center"><a href="./media/screenshots/"><img src="./media/screenshots/1.png" width="32%" alt="Ajustes con la opción Configuración de Bots resaltada"></a><a href="./media/screenshots/"><img src="./media/screenshots/2.jpg" width="32%" alt="Pantalla de configuración del bot JavaScript"></a><a href="./media/screenshots/"><img src="./media/screenshots/3.jpg" width="32%" alt="Variables de entorno y configuración avanzada del bot"></a></p>
 
-[**❯ Ver más capturas**](./media/screenshots/)
+[**❯ Ver más capturas**][scr-page-link]
 
 ---
 
