@@ -1,4 +1,4 @@
-package com.parishod.watomatic.activity.customreplyeditor
+package com.parishod.watomagic.activity.customreplyeditor
 
 import android.content.Intent
 import android.net.Uri
