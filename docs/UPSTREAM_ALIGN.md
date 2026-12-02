@@ -1,0 +1,49 @@
+# Integración upstream (rama `integration/upstream-align`)
+
+## Contexto
+
+- Fork de Atomatic: package `com.parishod.watomagic`, applicationId `com.parishod.watomagic`, carpeta física `app/src/main/java/com/parishod/watomatic/` (se mantiene por historia).
+- Base: `main` @ `7d784ab8`; upstream `e9a64164`; fork point `ead8f7e9`.
+- Integración por **cherry-pick selectivo** (un commit por cambio upstream, sin squash), con `git cherry-pick -x`.
+- Rama **local**: no se pushea.
+
+## Regla de filtrado
+
+- Incluido: apps de mensajería (Messenger/Telegram), LinkedIn experimental, editor de respuestas, BYOK / OtherAi multi-proveedor, notificaciones, deeplinks, tests/CI, fixes.
+- Excluido: billing / IAP / planes / upgrade / premium / SKU / entitlement, cuota de "atoms", y **toda** la cadena de login (Credential Manager, email-link, intent-filters de login).
+
+## Decisiones destacadas
+
+| Tema | Decisión | Motivo |
+|---|---|---|
+| LinkedIn #506 (`55e08c68`) | Incluido completo | App experimental + diálogo de apps |
+| OtherAi / BYOK (#507) | Incluido | IA con API key propia, sin suscripción |
+| Atomatic hosted AI (`a7e21ab8`, `dd60045b`, `879003a9`, `c9eb4343`, `e3908991`, `c22c48ba`, `83ac7d93`, `205139a0`, `b21efdb5`) | Excluido | Requiere login Firebase + atoms (pago) |
+| Login (`7d4221e4`, `42e23f32`, `ec5479e0`, `a3fea972`, `ef7c0b39`) | Excluido | Decisión de producto |
+| Notificación de cuota (`c1c9ab60`, `266ef2ef`, `7c043130`) | Excluido | Feature de suscripción |
+| `bcd3bc15` / `d19cbbf0` | Incluido parcial (`utils/UnsavedChangesDialog.kt` + editor + OtherAi) | La parte de `SubscriptionInfoActivity` no existe en el fork |
+| `8266b786` | Excluido (solo se reutilizan 4 strings `unsaved_*`) | Pantalla paga |
+| `4cafbfef` (1.36), `b79d6252`, tests/CI ya presentes | No-op / equivalente ya en `main` | Evitar duplicados |
+
+## Invariantes que no se deben romper
+
+- **BotJS**: `BotJsReplyProvider`, claves `KEY_BOT_JS_*`, prioridad en `ReplyProviderFactory`, adjuntos multi-tipo.
+- **Deduplicación**: `NotificationDeduplicator` en `NotificationService`, ejecutado tras `canReply`/`shouldReply` y antes de `sendReply`.
+- **Orden del flujo**: `canReply` → `shouldReply` → dedup → `sendReply`, dentro del executor.
+- **`NotificationReplyDecider`**: los grupos se dejan pasar; el toggle se aplica en `decideReplyAction` para que bot.js siga observando `ignored_reason=group`.
+
+## Verificación
+
+```bash
+JAVA_HOME=$HOME/toolchain/jdk ./gradlew :app:compileDefaultDebugKotlin :app:compileGooglePlayDebugKotlin \
+  -Pandroid.aapt2FromMavenOverride=/tmp/aapt2-wrap-exec/aapt2 --offline --no-daemon
+JAVA_HOME=$HOME/toolchain/jdk ./gradlew :app:testDefaultDebugUnitTest \
+  -Pandroid.aapt2FromMavenOverride=/tmp/aapt2-wrap-exec/aapt2 --offline --no-daemon
+```
+
+- Nota del contenedor: aapt2 solo es x86_64; en host aarch64 hace falta el wrapper `/tmp/aapt2-wrap-exec/aapt2` (ver `docs/` o pedirlo al entorno).
+
+## Pendiente / futuro
+
+- Revisar restos cosméticos: `Constants.EnabledAppsDisplayType` y `ModelSelectAdapter` sin uso; `watomagic_subreddit_url` apuntando a `reddit.com/r/watomatic`; receiver duplicado comentado en el manifest.
+- `local.properties` con `sdk.dir` es local y está gitignored.
