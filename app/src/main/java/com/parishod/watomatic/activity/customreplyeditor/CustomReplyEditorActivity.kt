@@ -62,6 +62,8 @@ class CustomReplyEditorActivity : BaseActivity() {
                 if (baseUrl != null) preferencesManager?.saveCustomOpenAIApiUrl(baseUrl)
 
                 Toast.makeText(this, "AI Configuration Saved", Toast.LENGTH_SHORT).show()
+                preferencesManager?.setEnableByokReplies(true)
+                selectedReplyMethod = REPLY_METHOD_BYOK
                 updateCardExpansionState(REPLY_METHOD_BYOK)
             }
         }
