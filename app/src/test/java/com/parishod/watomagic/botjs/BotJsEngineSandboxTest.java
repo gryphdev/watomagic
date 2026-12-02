@@ -1,0 +1,161 @@
+package com.parishod.watomagic.botjs;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import android.app.Notification;
+import android.service.notification.StatusBarNotification;
+
+import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
+import com.parishod.watomagic.replyproviders.model.NotificationData;
+
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mozilla.javascript.Context;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+
+/**
+ * Pruebas del sandbox de Rhino, del deadline de instrucciones y del JSON de notificación.
+ * No ejecutan la API de Android (solo el motor).
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public class BotJsEngineSandboxTest {
+
+    @Test
+    public void exampleBotIsEs5AndParsesWithRhino() throws Exception {
+        String source = readExampleBot();
+
+        // ES5 síncrono: ni async/await, ni ??, ni optional chaining.
+        assertFalse("example-bot.js no debe usar async", source.contains("async "));
+        assertFalse("example-bot.js no debe usar await", source.contains("await "));
+        assertFalse("example-bot.js no debe usar ??", source.contains("??"));
+        assertFalse("example-bot.js no debe usar optional chaining", source.contains("?."));
+
+        BotJsEngine.evaluateSandboxed(source, 5_000);
+
+        assertTrue(source.contains("function processNotification"));
+        // El ejemplo no puede depender de notification.kind para clasificar documentos.
+        assertTrue(source.contains("function resolveKind"));
+    }
+
+    @Test
+    public void sandboxBlocksJavaPackagesAndReflection() {
+        assertBlocked("Packages");
+        assertBlocked("java.lang.System");
+        assertBlocked("javax.crypto.Cipher");
+        assertBlocked("new java.io.File('/etc/passwd')");
+        assertBlocked("java.lang.System.exit(0)");
+        assertBlocked("Packages.java.lang.Runtime.getRuntime().exec('id')");
+        assertBlocked("importClass(java.lang.System)");
+        assertBlocked("importPackage(java.io)");
+
+        assertEquals("undefined", Context.toString(
+                BotJsEngine.evaluateSandboxed("typeof getClass", 1_000)));
+        assertEquals("undefined", Context.toString(
+                BotJsEngine.evaluateSandboxed("typeof Console", 1_000)));
+    }
+
+    @Test
+    public void sandboxStillAllowsPlainJavaScript() {
+        Object result = BotJsEngine.evaluateSandboxed(
+                "var x = [1, 2, 3].map(function (v) { return v * 2; }); x.join(',');", 1_000);
+        assertEquals("2,4,6", Context.toString(result));
+    }
+
+    @Test
+    public void infiniteLoopIsStoppedByInstructionDeadline() {
+        long start = System.currentTimeMillis();
+        try {
+            BotJsEngine.evaluateSandboxed("while (true) { }", 300);
+            fail("while(true) must be interrupted by the instruction deadline");
+        } catch (BotJsEngine.ScriptTimeoutError expected) {
+            long elapsed = System.currentTimeMillis() - start;
+            assertTrue("timeout took too long: " + elapsed + "ms", elapsed < 5_000);
+        }
+    }
+
+    @Test
+    public void notificationJsonEscapesControlCharacters() throws Exception {
+        Notification notification = new Notification();
+        notification.extras.putCharSequence("android.title", "linea1\tlinea2\nlinea3 \"q\" \\x");
+        notification.extras.putCharSequence("android.text", "cuerpo\bcon\ftodo");
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getId()).thenReturn(7);
+        when(sbn.getPackageName()).thenReturn("com.example");
+        when(sbn.getPostTime()).thenReturn(1234L);
+
+        AttachmentInfo attachment = new AttachmentInfo("att-1", "application/pdf", 10L,
+                AttachmentInfo.SourceType.URI, null, null,
+                "informe.pdf", "pdf", "DOCUMENT", "notification");
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.singletonList(attachment), false);
+
+        String raw = BotJsEngine.BotNotificationMapper.toJson(data);
+        JSONObject json = new JSONObject(raw);
+
+        assertEquals(7, json.getInt("id"));
+        assertEquals("com.example", json.getString("appPackage"));
+        assertEquals("linea1\tlinea2\nlinea3 \"q\" \\x", json.getString("title"));
+        assertEquals("cuerpo\bcon\ftodo", json.getString("body"));
+        assertEquals(1234L, json.getLong("timestamp"));
+
+        JSONObject sentAttachment = json.getJSONArray("attachments").getJSONObject(0);
+        assertEquals("att-1", sentAttachment.getString("id"));
+        assertEquals("DOCUMENT", sentAttachment.getString("kind"));
+        assertFalse(sentAttachment.has("thumbnailBase64"));
+    }
+
+    @Test
+    public void notificationJsonIncludesThumbnailWhenPresent() throws Exception {
+        Notification notification = new Notification();
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.example");
+
+        AttachmentInfo attachment = new AttachmentInfo("img-1", "image/jpeg", 10L,
+                AttachmentInfo.SourceType.BITMAP, null, "dGh1bWI=",
+                "foto.jpg", "jpg", "IMAGE", "notification");
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.singletonList(attachment), false);
+
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+        JSONObject sentAttachment = json.getJSONArray("attachments").getJSONObject(0);
+        assertEquals("dGh1bWI=", sentAttachment.getString("thumbnailBase64"));
+    }
+
+    private static void assertBlocked(String source) {
+        try {
+            Object result = BotJsEngine.evaluateSandboxed(source, 1_000);
+            fail("Script should be blocked but returned: " + Context.toString(result));
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable expected) {
+            // ReferenceError / EvaluatorException / etc.
+            assertNotNull(expected.getMessage());
+        }
+    }
+
+    private static String readExampleBot() throws Exception {
+        File file = new File("src/main/assets/example-bot.js");
+        if (!file.isFile()) {
+            file = new File("../app/src/main/assets/example-bot.js");
+        }
+        assertTrue("example-bot.js not found at " + file.getAbsolutePath(), file.isFile());
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+}

@@ -1,10 +1,16 @@
 /**
  * Bot de ejemplo para Watomagic
- * Este bot demuestra varias capacidades disponibles
+ *
+ * Reglas de este ejemplo (importante si lo copias):
+ * - JavaScript ES5: sin async/await, sin arrow functions, sin template literals,
+ *   sin el operador de coalescencia nula y sin optional chaining. Rhino ejecuta el
+ *   bot de forma síncrona.
+ * - La API Android.* es síncrona: devuelve el valor, nunca una Promise.
+ * - Los métodos que devuelven JSON entregan un STRING: hay que hacer JSON.parse().
  */
 
-async function processNotification(notification) {
-    Android.log('info', `Procesando notificación de: ${notification.title}`);
+function processNotification(notification) {
+    Android.log('info', 'Procesando notificación de: ' + notification.title);
 
     // Ejemplo 1: Descartar notificaciones de apps específicas
     if (notification.appPackage === 'com.annoying.app') {
@@ -18,8 +24,8 @@ async function processNotification(notification) {
     // Puedes usar localStorage (API estándar) o Android.storage* (ambos funcionan igual)
     if (notification.appPackage === 'com.whatsapp') {
         // Opción A: Usando localStorage (sintaxis estándar del navegador)
-        const lastReply = localStorage.getItem('lastAutoReply');
-        const now = Android.getCurrentTime();
+        var lastReply = localStorage.getItem('lastAutoReply');
+        var now = Android.getCurrentTime();
 
         if (!lastReply || now - parseInt(lastReply, 10) > 3600000) {
             localStorage.setItem('lastAutoReply', now.toString());
@@ -29,16 +35,17 @@ async function processNotification(notification) {
                 replyText: 'Estoy ocupado ahora. Te respondo pronto!'
             };
         }
-        
+
         // Opción B: También puedes usar Android.storage* directamente
-        // const lastReply = Android.storageGet('lastAutoReply');
+        // var lastReply = Android.storageGet('lastAutoReply');
         // Android.storageSet('lastAutoReply', now.toString());
     }
 
     // Ejemplo 3: Usar API externa para clasificación inteligente
-    if (notification.title && notification.title.toLowerCase().includes('urgente')) {
+    // Android.httpRequest(options) es SÍNCRONO y devuelve el cuerpo como string.
+    if (notification.title && notification.title.toLowerCase().indexOf('urgente') !== -1) {
         try {
-            const response = await Android.httpRequest({
+            var response = Android.httpRequest({
                 url: 'https://api.example.com/classify',
                 method: 'POST',
                 headers: {
@@ -52,7 +59,7 @@ async function processNotification(notification) {
                 })
             });
 
-            const result = JSON.parse(response);
+            var result = JSON.parse(response);
 
             if (result.priority < 5) {
                 return {
@@ -61,13 +68,13 @@ async function processNotification(notification) {
                 };
             }
         } catch (error) {
-            Android.log('error', `Error en API: ${error.message}`);
+            Android.log('error', 'Error en API: ' + error.message);
         }
     }
 
     // Ejemplo 4: Reglas basadas en horario
-    const hour = new Date().getHours();
-    if ((hour >= 23 || hour < 7) && (!notification.title || !notification.title.includes('alarma'))) {
+    var hour = new Date().getHours();
+    if ((hour >= 23 || hour < 7) && (!notification.title || notification.title.indexOf('alarma') === -1)) {
         return {
             action: 'SNOOZE',
             snoozeMinutes: 480,
@@ -76,16 +83,18 @@ async function processNotification(notification) {
     }
 
     // Ejemplo 5: Detectar spam con patrones
-    const spamPatterns = [
+    var spamPatterns = [
         /ganaste/i,
         /haz clic aquí/i,
         /regalo gratis/i,
         /oferta limitada/i
     ];
 
-    const fullText = `${notification.title ?? ''} ${notification.body ?? ''}`;
-    for (const pattern of spamPatterns) {
-        if (pattern.test(fullText)) {
+    var titleText = notification.title ? notification.title : '';
+    var bodyText = notification.body ? notification.body : '';
+    var fullText = titleText + ' ' + bodyText;
+    for (var i = 0; i < spamPatterns.length; i++) {
+        if (spamPatterns[i].test(fullText)) {
             return {
                 action: 'DISMISS',
                 reason: 'Spam detectado'
@@ -94,13 +103,13 @@ async function processNotification(notification) {
     }
 
     // Ejemplo 6: Rastrear frecuencia de notificaciones por app
-    const appNotifKey = 'notif_count_' + notification.appPackage;
-    const count = parseInt(localStorage.getItem(appNotifKey) || '0', 10) + 1;
+    var appNotifKey = 'notif_count_' + notification.appPackage;
+    var count = parseInt(localStorage.getItem(appNotifKey) || '0', 10) + 1;
     localStorage.setItem(appNotifKey, count.toString());
 
     if (count > 10) {
-        const appName = Android.getAppName(notification.appPackage);
-        Android.log('warn', `${appName} envió ${count} notificaciones`);
+        var appName = Android.getAppName(notification.appPackage);
+        Android.log('warn', appName + ' envió ' + count + ' notificaciones');
 
         return {
             action: 'DISMISS',
@@ -108,47 +117,98 @@ async function processNotification(notification) {
         };
     }
 
-    // Ejemplo 7: Procesar imágenes recibidas (notificación con URI/bitmap)
+    // Ejemplo 7: Procesar adjuntos (imagen, PDF/TXT o audio)
     if (notification.attachments && notification.attachments.length > 0) {
-        Android.log('info', `Notificación contiene ${notification.attachments.length} imagen(es)`);
-        
-        const firstAttachment = notification.attachments[0];
-        
-        // Obtener thumbnail si está disponible
+        Android.log('info', 'Notificación contiene ' + notification.attachments.length + ' archivo(s)');
+
+        var firstAttachment = notification.attachments[0];
+        var kind = resolveKind(firstAttachment);
+
+        // Obtener thumbnail si está disponible (solo imágenes)
         if (firstAttachment.thumbnailBase64) {
             Android.log('info', 'Thumbnail disponible para preview');
         }
-        
-        // Leer imagen completa como base64 (máx 5MB)
-        if (firstAttachment.hasFile) {
+
+        // Imagen: se puede enviar como Base64 si respeta el límite configurado
+        if (kind === 'IMAGE' && firstAttachment.hasFile) {
             try {
-                const imageBase64 = Android.readAttachmentAsBase64(firstAttachment.id);
+                var imageBase64 = Android.readAttachmentAsBase64(firstAttachment.id);
                 if (imageBase64) {
-                    Android.log('info', `Imagen leída: ${imageBase64.length} caracteres base64`);
-                    
+                    Android.log('info', 'Imagen leída: ' + imageBase64.length + ' caracteres base64');
+
                     // Aquí podrías enviar la imagen a una API externa para análisis
-                    // const analysis = await Android.httpRequest({
+                    // var analysis = Android.httpRequest({
                     //     url: 'https://api.example.com/analyze-image',
                     //     method: 'POST',
                     //     headers: { 'Content-Type': 'application/json' },
                     //     body: JSON.stringify({ image: imageBase64 })
                     // });
-                    
+
                     return {
                         action: 'REPLY',
                         replyText: 'Gracias por la imagen! La he recibido correctamente.'
                     };
                 }
             } catch (error) {
-                Android.log('error', `Error leyendo imagen: ${error.message}`);
+                Android.log('error', 'Error leyendo imagen: ' + error.message);
+            }
+        }
+
+        // PDF/TXT: mejor subirlo como multipart (streaming, sin Base64)
+        if (kind === 'DOCUMENT' && firstAttachment.hasFile) {
+            try {
+                var documentResponse = Android.uploadAttachment(
+                    'https://api.example.com/upload',
+                    firstAttachment.id,
+                    'document',
+                    { 'Authorization': 'Bearer YOUR_API_KEY' }
+                );
+                var documentUpload = JSON.parse(documentResponse);
+                Android.log('info', 'Documento subido: HTTP ' + documentUpload.status);
+                if (documentUpload.status >= 200 && documentUpload.status < 300) {
+                    return {
+                        action: 'REPLY',
+                        replyText: 'Recibí tu documento, lo estoy revisando.'
+                    };
+                }
+                Android.log('warn', 'Subida rechazada: ' + documentUpload.error);
+            } catch (error) {
+                Android.log('error', 'Error subiendo documento: ' + error.message);
+            }
+        }
+
+        // Audio: también conviene multipart por el tamaño
+        if (kind === 'AUDIO' && firstAttachment.hasFile) {
+            try {
+                var audioResponse = Android.uploadAttachment(
+                    'https://api.example.com/upload',
+                    firstAttachment.id
+                );
+                var audioUpload = JSON.parse(audioResponse);
+                Android.log('info', 'Audio subido: HTTP ' + audioUpload.status);
+                if (audioUpload.status >= 200 && audioUpload.status < 300) {
+                    return {
+                        action: 'REPLY',
+                        replyText: 'Recibí tu audio, lo escucho en un momento.'
+                    };
+                }
+                Android.log('warn', 'Subida rechazada: ' + audioUpload.error);
+            } catch (error) {
+                Android.log('error', 'Error subiendo audio: ' + error.message);
             }
         }
     }
 
-    // Ejemplo 8: Imagen WhatsApp vía SAF (caso común — solo placeholder 📷 en notificación)
-    if (notification.isMediaPlaceholder && Android.hasWhatsAppMediaAccess()) {
+    // Ejemplo 8: Media de WhatsApp vía SAF (caso común — solo placeholder 📷 en notificación)
+    if (notification.isMediaPlaceholder && Android.validateWhatsAppMediaAccess()) {
         try {
-            var imageBase64 = Android.readLatestWhatsAppImage(notification.timestamp);
+            // readLatestWhatsAppMediaInfo devuelve un STRING JSON, no un objeto.
+            var mediaInfoJson = Android.readLatestWhatsAppMediaInfo(notification.timestamp, 'IMAGE');
+            if (mediaInfoJson) {
+                var mediaInfo = JSON.parse(mediaInfoJson);
+                Android.log('info', 'Media WA detectada: ' + mediaInfo.displayName);
+            }
+            var imageBase64 = Android.readLatestWhatsAppMedia(notification.timestamp, 'IMAGE');
             if (imageBase64) {
                 Android.log('info', 'Imagen WA leída vía SAF: ' + imageBase64.length + ' chars base64');
                 // Android.httpRequest({ url: 'https://api.example.com/ocr', method: 'POST', ... });
@@ -158,7 +218,7 @@ async function processNotification(notification) {
                 };
             }
         } catch (error) {
-            Android.log('error', 'Error leyendo imagen WA: ' + error.message);
+            Android.log('error', 'Error leyendo media WA: ' + error.message);
         }
     }
 
@@ -166,4 +226,27 @@ async function processNotification(notification) {
     return {
         action: 'KEEP'
     };
+}
+
+/**
+ * Deduce el tipo del adjunto sin depender de que la notificación traiga `kind`.
+ * Devuelve 'IMAGE', 'DOCUMENT', 'AUDIO' o '' si no se puede clasificar.
+ */
+function resolveKind(attachment) {
+    if (attachment.kind) {
+        return String(attachment.kind).toUpperCase();
+    }
+    var mime = attachment.mimeType ? String(attachment.mimeType).toLowerCase() : '';
+    var slash = mime.indexOf('/');
+    var prefix = slash > 0 ? mime.substring(0, slash) : '';
+    if (prefix === 'image') {
+        return 'IMAGE';
+    }
+    if (prefix === 'application' || prefix === 'text') {
+        return 'DOCUMENT';
+    }
+    if (prefix === 'audio') {
+        return 'AUDIO';
+    }
+    return '';
 }

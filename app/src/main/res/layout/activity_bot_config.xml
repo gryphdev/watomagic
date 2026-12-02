@@ -268,20 +268,35 @@
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/attachmentAccessSwitch"
-                        android:text="Permitir acceso a imágenes en notificaciones"
+                        android:text="@string/attachment_access_title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp" />
 
                     <TextView
-                        android:text="El bot podrá acceder a imágenes recibidas en notificaciones"
+                        android:text="@string/attachment_access_description"
                         android:textAppearance="?attr/textAppearanceCaption"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" />
 
+                    <Button
+                        android:id="@+id/attachmentLimitsButton"
+                        android:text="@string/attachment_limits_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" />
+
                     <TextView
-                        android:text="Carpeta WhatsApp (SAF)"
+                        android:id="@+id/attachmentLimitsSummary"
+                        android:textAppearance="?attr/textAppearanceCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" />
+
+                    <TextView
+                        android:text="@string/whatsapp_folder_title"
                         android:textAppearance="?attr/textAppearanceSubtitle1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -289,19 +304,36 @@
 
                     <TextView
                         android:id="@+id/whatsAppFolderStatusText"
-                        android:text="Sin acceso a carpeta de imágenes"
+                        android:text="@string/whatsapp_folder_status_none"
                         android:textAppearance="?attr/textAppearanceCaption"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp" />
 
+                    <TextView
+                        android:id="@+id/whatsAppFolderTypesText"
+                        android:textAppearance="?attr/textAppearanceCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:visibility="gone" />
+
                     <Button
                         android:id="@+id/whatsAppFolderButton"
-                        android:text="Seleccionar carpeta WhatsApp"
+                        android:text="@string/whatsapp_folder_select"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp" />
+
+                    <Button
+                        android:id="@+id/whatsAppFolderUnlinkButton"
+                        android:text="@string/whatsapp_folder_unlink"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:visibility="gone" />
 
                     <Button
                         android:id="@+id/deleteBotButton"

@@ -15,7 +15,8 @@ loggingInterceptor = "4.7.2"
 preferenceKtx = "1.2.1"
 material = "1.12.0"
 mockito = "5.18.0"
-robolectric = "4.15.1"
+mockitoKotlin = "5.4.0"
+robolectric = "4.18.1"
 retrofit = "2.9.0"
 roomCompiler = "2.6.1"
 sequenceLayout = "1.1.1"
@@ -32,6 +33,7 @@ workTesting = "2.11.2"
 
 [libraries]
 mockito-core = { group = "org.mockito", name = "mockito-core", version.ref = "mockito" }
+mockito-kotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }
 activity = { module = "androidx.activity:activity", version.ref = "activity" }

@@ -39,6 +39,11 @@ public class DbUtils {
     }
 
     public long getLastRepliedTime(String packageName, String title) {
+        // Sin título no hay historial posible: los llamadores (rate-limit) interpretan
+        // "sin datos" como 0. Evita pasar null a un parámetro no-null del DAO.
+        if (title == null || title.trim().isEmpty()) {
+            return 0;
+        }
         MessageLogsDB messageLogsDB = MessageLogsDB.getInstance(mContext.getApplicationContext());
         return messageLogsDB.logsDao().getLastReplyTimeStamp(title, packageName);
     }

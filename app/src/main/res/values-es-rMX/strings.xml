@@ -159,4 +159,40 @@
     <!-- Cooldown units -->
     <!-- Authentication -->
     <!-- Contact-based replies UI -->
+
+    <!-- Bot JavaScript: WhatsApp media folder (SAF) -->
+    <string name="whatsapp_folder_title">Carpeta de WhatsApp (SAF)</string>
+    <string name="whatsapp_folder_status_none">Sin acceso: selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business), no Media/Databases. Si no aparece, activa \"Mostrar almacenamiento interno\" en el selector.</string>
+    <string name="whatsapp_folder_status_linked">Vinculada: %1$d tipos de contenido disponibles</string>
+    <string name="whatsapp_folder_select">Seleccionar carpeta de WhatsApp</string>
+    <string name="whatsapp_folder_relink">Volver a vincular</string>
+    <string name="whatsapp_folder_unlink">Desvincular</string>
+    <string name="whatsapp_folder_linked">Carpeta de WhatsApp vinculada</string>
+    <string name="whatsapp_folder_unlinked">Carpeta de WhatsApp desvinculada</string>
+    <string name="whatsapp_folder_link_failed">No se pudo guardar el acceso a la carpeta</string>
+    <string name="whatsapp_folder_invalid_not_directory">El elemento seleccionado no es una carpeta legible. Selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business), no Media/Databases.</string>
+    <string name="whatsapp_folder_invalid_media_subfolder">Seleccionaste una subcarpeta de contenido multimedia. Selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business), no Media/Databases.</string>
+    <string name="whatsapp_folder_invalid_no_known_folders">No se encontraron carpetas de contenido multimedia de WhatsApp. Selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business). Si no aparece, activa \"Mostrar almacenamiento interno\" en el selector.</string>
+    <string name="whatsapp_folder_invalid_too_deep">Las carpetas de contenido multimedia de WhatsApp están demasiado anidadas. Selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business).</string>
+    <string name="whatsapp_folder_invalid_budget">El análisis de la carpeta tardó demasiado. Selecciona la carpeta raíz de WhatsApp (WhatsApp o WhatsApp Business).</string>
+    <string name="whatsapp_folder_types_summary">Disponibles: %1$s</string>
+    <string name="whatsapp_media_type_images">imágenes</string>
+    <string name="whatsapp_media_type_documents">documentos</string>
+    <string name="whatsapp_media_type_audio">audio</string>
+    <string name="whatsapp_media_type_voice_notes">notas de voz</string>
+    <string name="attachment_access_title">Permitir acceso a los adjuntos de las notificaciones</string>
+    <string name="attachment_access_description">El bot puede leer los adjuntos que llegan en las notificaciones</string>
+
+    <!-- Bot JavaScript: attachment limits -->
+    <string name="attachment_limits_title">Límites de adjuntos</string>
+    <string name="attachment_limits_button">Límites de adjuntos</string>
+    <string name="attachment_limits_summary">Imagen %1$d MB · Documento %2$d MB · Audio %3$d MB · Base64 %4$d MB</string>
+    <string name="attachment_limits_image">Imagen (1–5 MB)</string>
+    <string name="attachment_limits_document">Documento (1–100 MB)</string>
+    <string name="attachment_limits_audio">Audio (1–16 MB)</string>
+    <string name="attachment_limits_base64">Transporte Base64 (1–20 MB)</string>
+    <string name="attachment_limits_save">Guardar</string>
+    <string name="attachment_limits_cancel">Cancelar</string>
+    <string name="attachment_limits_saved">Límites de adjuntos actualizados</string>
+    <string name="attachment_limits_error_range">Introduce un valor entre %1$d y %2$d MB</string>
 </resources>

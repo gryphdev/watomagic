@@ -23,7 +23,7 @@ import java.io.IOException;
 
 /**
  * Provider de respuestas usando bots JavaScript personalizados
- * Ejecuta bots JavaScript localmente usando QuickJS
+ * Ejecuta bots JavaScript localmente usando Rhino
  */
 public class BotJsReplyProvider implements ReplyProvider {
     private static final String TAG = "BotJsReplyProvider";
@@ -153,7 +153,7 @@ public class BotJsReplyProvider implements ReplyProvider {
 
     /**
      * Traduce la acción devuelta por el bot al callback. Extraído para poder testear
-     * el contrato (KEEP => onFailure("KEEP")) sin ejecutar QuickJS.
+     * el contrato (KEEP => onFailure("KEEP")) sin ejecutar Rhino.
      */
     static void dispatchAction(String action, JsonObject responseObj, ReplyCallback callback) {
         switch (action) {

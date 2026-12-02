@@ -13,6 +13,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.parishod.watomagic.service.NlsHealthCheckWorker
+import com.parishod.watomagic.workers.AttachmentCleanupWorker
 
 class MainActivity : BaseActivity() {
     private lateinit var viewModel: SwipeToKillAppDetectViewModel
@@ -21,6 +22,14 @@ class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager.getPreferencesInstance(this)
+
+        // Keep the attachment cache bounded from app start, but only while the feature is on:
+        // a disabled toggle must also stop the cleanup job.
+        if (preferencesManager.isBotJsAttachmentAccessEnabled()) {
+            AttachmentCleanupWorker.schedule(this)
+        } else {
+            AttachmentCleanupWorker.cancel(this)
+        }
 
         // Flavor-aware login navigation: Only GooglePlay flavor has LoginActivity
         if (FlavorNavigator.navigateToLoginIfNeeded(this, preferencesManager)) {

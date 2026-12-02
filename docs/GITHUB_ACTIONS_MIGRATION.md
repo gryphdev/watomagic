@@ -53,9 +53,15 @@ cat keystore.b64 | xclip -selection clipboard  # Linux
 ## Workflow Features
 
 ### Triggers
-- **Manual**: Actions tab → Run workflow
-- **Automatic**: Push to `main` branch
+- **Manual**: Actions tab → Run workflow (`workflow_dispatch`)
 - **Tags**: Push tags matching `v*` pattern
+- **Not on push to `main`**: the release workflow does not run on branches
+
+### What the release tag validates (and what it does not)
+
+`android-release.yml` compiles, links, signs and publishes the APK. Its tests and lint are **informative** (`continue-on-error: true`), so the tag does **not** validate logic or behavior.
+
+The blocking quality gate is **`.github/workflows/android-main.yml`**, triggered on `push` to `main`: it runs `scripts/check_imports.sh` plus `testDefaultDebugUnitTest` and `testGooglePlayDebugUnitTest` with no `continue-on-error`, so a red test fails the push. The PR workflow `.github/workflows/android.yml` remains blocking as well.
 
 ### Version Management
 - **Base Version Code**: `10000`
@@ -116,7 +122,7 @@ base64 -i watomagic-release.keystore | tr -d '\n' | wc -c
 
 ### Tests/Lint Fail but Build Continues
 
-**Expected behavior**: Tests and lint are non-blocking (`continue-on-error: true`). Check artifacts for reports.
+**Expected behavior in the release workflow**: Tests and lint are non-blocking (`continue-on-error: true`). Check artifacts for reports. Do not treat a green tag as proof that logic works: the blocking gate is `.github/workflows/android-main.yml` on `push` to `main`.
 
 ## Migration Checklist
 

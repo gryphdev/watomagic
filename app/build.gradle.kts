@@ -130,6 +130,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
+    testImplementation(libs.mockito.kotlin)
     testImplementation(libs.robolectric)
     testImplementation(libs.test.core)
     androidTestImplementation(libs.ext.junit)
@@ -172,6 +173,19 @@ gradle.startParameter.taskNames.any { task ->
     } else {
         false
     }
+}
+
+// The Google Services plugin is project-wide: when it is applied for a
+// GooglePlay task it also registers a process*GoogleServices task for the
+// Default flavor, which has neither Firebase dependencies nor a
+// google-services.json. Disable those Default tasks so mixed invocations
+// (for example, running both flavors' unit tests in one Gradle call) work.
+tasks.matching { task ->
+    task.name.startsWith("process") &&
+        task.name.endsWith("GoogleServices") &&
+        !task.name.contains("GooglePlay", ignoreCase = true)
+}.configureEach {
+    enabled = false
 }
 
 // JaCoCo coverage verification – enforces minimum thresholds

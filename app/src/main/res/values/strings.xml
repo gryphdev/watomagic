@@ -327,4 +327,40 @@
     <string name="verification_email_resent">Verification email resent to %s</string>
     <string name="failed_to_resend_email">Failed to resend email: %s</string>
     <string name="authentication_failed_with_message">Authentication failed: %s</string>
+
+    <!-- Bot JavaScript: WhatsApp media folder (SAF) -->
+    <string name="whatsapp_folder_title">WhatsApp folder (SAF)</string>
+    <string name="whatsapp_folder_status_none">No access — choose the WhatsApp root folder (WhatsApp or WhatsApp Business), not Media/Databases. If it does not appear, enable "Show internal storage" in the picker.</string>
+    <string name="whatsapp_folder_status_linked">Linked — %1$d media types available</string>
+    <string name="whatsapp_folder_select">Select WhatsApp folder</string>
+    <string name="whatsapp_folder_relink">Re-link</string>
+    <string name="whatsapp_folder_unlink">Unlink</string>
+    <string name="whatsapp_folder_linked">WhatsApp folder linked</string>
+    <string name="whatsapp_folder_unlinked">WhatsApp folder unlinked</string>
+    <string name="whatsapp_folder_link_failed">Could not save folder access</string>
+    <string name="whatsapp_folder_invalid_not_directory">The selected item is not a readable folder. Choose the WhatsApp root folder (WhatsApp or WhatsApp Business), not Media/Databases.</string>
+    <string name="whatsapp_folder_invalid_media_subfolder">You selected a media subfolder. Choose the WhatsApp root folder (WhatsApp or WhatsApp Business), not Media/Databases.</string>
+    <string name="whatsapp_folder_invalid_no_known_folders">No WhatsApp media folders were found. Choose the WhatsApp root folder (WhatsApp or WhatsApp Business). If it does not appear, enable "Show internal storage" in the picker.</string>
+    <string name="whatsapp_folder_invalid_too_deep">WhatsApp media folders are nested too deep. Choose the WhatsApp root folder (WhatsApp or WhatsApp Business).</string>
+    <string name="whatsapp_folder_invalid_budget">The folder scan took too long. Choose the WhatsApp root folder (WhatsApp or WhatsApp Business).</string>
+    <string name="whatsapp_folder_types_summary">Available: %1$s</string>
+    <string name="whatsapp_media_type_images">images</string>
+    <string name="whatsapp_media_type_documents">documents</string>
+    <string name="whatsapp_media_type_audio">audio</string>
+    <string name="whatsapp_media_type_voice_notes">voice notes</string>
+    <string name="attachment_access_title">Allow access to attachments in notifications</string>
+    <string name="attachment_access_description">The bot can read attachments received in notifications</string>
+
+    <!-- Bot JavaScript: attachment limits -->
+    <string name="attachment_limits_title">Attachment limits</string>
+    <string name="attachment_limits_button">Attachment limits</string>
+    <string name="attachment_limits_summary">Image %1$d MB · Document %2$d MB · Audio %3$d MB · Base64 %4$d MB</string>
+    <string name="attachment_limits_image">Image (1–5 MB)</string>
+    <string name="attachment_limits_document">Document (1–100 MB)</string>
+    <string name="attachment_limits_audio">Audio (1–16 MB)</string>
+    <string name="attachment_limits_base64">Base64 transport (1–20 MB)</string>
+    <string name="attachment_limits_save">Save</string>
+    <string name="attachment_limits_cancel">Cancel</string>
+    <string name="attachment_limits_saved">Attachment limits updated</string>
+    <string name="attachment_limits_error_range">Enter a value between %1$d and %2$d MB</string>
 </resources>
