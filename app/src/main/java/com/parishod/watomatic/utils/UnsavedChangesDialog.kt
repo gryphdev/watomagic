@@ -1,8 +1,8 @@
-package com.parishod.watomatic.utils
+package com.parishod.watomagic.utils
 
 import android.content.Context
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.parishod.watomatic.R
+import com.parishod.watomagic.R
 
 /**
  * Common utility for showing unsaved changes dialog across the app.

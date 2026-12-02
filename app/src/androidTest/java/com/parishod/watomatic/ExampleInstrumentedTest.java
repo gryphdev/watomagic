@@ -1,4 +1,4 @@
-package com.parishod.watomatic;
+package com.parishod.watomagic;
 
 import android.content.Context;
 
@@ -21,7 +21,7 @@ public class ExampleInstrumentedTest {
     public void useAppContext() {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        // Package name varies by flavor: "com.parishod.watomatic" (Default) or "com.parishod.atomatic" (GooglePlay)
+        // Package name varies by flavor: "com.parishod.watomagic" (Default) or "com.parishod.atomatic" (GooglePlay)
         assertTrue(appContext.getPackageName().startsWith("com.parishod."));
     }
 }
