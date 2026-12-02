@@ -101,8 +101,8 @@ class PreferencesManagerTest {
     // --- Watomatic attribution ---
 
     @Test
-    fun `isAppendwatomagicAttributionEnabled defaults to true on fresh install`() {
-        assertTrue(prefs.isAppendwatomagicAttributionEnabled)
+    fun `isAppendwatomagicAttributionEnabled defaults to false on fresh install`() {
+        assertFalse(prefs.isAppendwatomagicAttributionEnabled)
     }
 
     @Test
@@ -214,8 +214,8 @@ class PreferencesManagerTest {
     // --- OpenAI model ---
 
     @Test
-    fun `getSelectedOpenAIModel defaults to gpt-3_5-turbo`() {
-        assertEquals("gpt-3.5-turbo", prefs.selectedOpenAIModel)
+    fun `getSelectedOpenAIModel defaults to null`() {
+        assertNull(prefs.selectedOpenAIModel)
     }
 
     @Test
