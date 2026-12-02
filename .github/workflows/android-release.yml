@@ -141,7 +141,13 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-          cache: 'gradle'  # ✅ Caches Gradle dependencies for faster builds
+
+      # ============================================================
+      # STEP 4b: Setup Gradle with dependency cache (keyed independently
+      # of build file changes, so builds never start from a cold cache)
+      # ============================================================
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       # ============================================================
       # STEP 5: Setup Android SDK
