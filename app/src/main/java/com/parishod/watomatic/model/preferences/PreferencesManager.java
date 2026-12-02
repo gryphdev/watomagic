@@ -505,9 +505,7 @@ public class PreferencesManager {
     }
 
     public void setOpenAIRepliesEnabled(boolean enabled) {
-        SharedPreferences.Editor editor = _sharedPrefs.edit();
-        editor.putBoolean(KEY_ENABLE_OPENAI_REPLIES, enabled);
-        editor.apply();
+        setEnableByokReplies(enabled);
     }
 
     public void saveSelectedOpenAIModel(String modelId) {
