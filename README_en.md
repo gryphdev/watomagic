@@ -10,10 +10,9 @@ Watomagic sends an automated reply to everyone who contacts you on messaging app
 
 ### 📸 [Screenshots](./media/screenshots/README_en.md)
 
-| [<img src="./media/screenshots/3.png" alt="Settings Bot JavaScript">][scr-page-link] | [<img src="./media/screenshots/4.png" alt="Bot configuration">][scr-page-link] |
-|:---:|:---:|
+<p align="center"><a href="./media/screenshots/README_en.md"><img src="./media/screenshots/1.png" width="32%" alt="Settings with the Bot configuration option highlighted"></a><a href="./media/screenshots/README_en.md"><img src="./media/screenshots/2.jpg" width="32%" alt="JavaScript bot configuration screen"></a><a href="./media/screenshots/README_en.md"><img src="./media/screenshots/3.jpg" width="32%" alt="Bot environment variables and advanced settings"></a></p>
 
-[**❯ More screenshots**](./media/screenshots/README_en.md)
+[**❯ More screenshots**][scr-page-link]
 
 ---
 
