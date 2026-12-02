@@ -636,7 +636,7 @@ public class MainFragment extends Fragment implements DialogActionListener {
     private void showAppsDialog() {
 
         Set<App> supportedApps = Constants.SUPPORTED_APPS;
-        List<com.parishod.watomatic.model.data.DialogListItem> dialogItems = new ArrayList<>();
+        List<com.parishod.watomagic.model.data.DialogListItem> dialogItems = new ArrayList<>();
         List<AppItem> regularApps = new ArrayList<>();
         List<AppItem> experimentalApps = new ArrayList<>();
 
@@ -659,15 +659,15 @@ public class MainFragment extends Fragment implements DialogActionListener {
         // Add regular apps section
         if (!regularApps.isEmpty()) {
             for (AppItem app : regularApps) {
-                dialogItems.add(new com.parishod.watomatic.model.data.DialogListItem.AppItemWrapper(app));
+                dialogItems.add(new com.parishod.watomagic.model.data.DialogListItem.AppItemWrapper(app));
             }
         }
 
         // Add experimental apps section
         if (!experimentalApps.isEmpty()) {
-            dialogItems.add(new com.parishod.watomatic.model.data.DialogListItem.SectionHeader(getString(R.string.experimental)));
+            dialogItems.add(new com.parishod.watomagic.model.data.DialogListItem.SectionHeader(getString(R.string.experimental)));
             for (AppItem app : experimentalApps) {
-                dialogItems.add(new com.parishod.watomatic.model.data.DialogListItem.AppItemWrapper(app));
+                dialogItems.add(new com.parishod.watomagic.model.data.DialogListItem.AppItemWrapper(app));
             }
         }
 
