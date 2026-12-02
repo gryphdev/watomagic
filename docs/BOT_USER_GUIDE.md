@@ -26,12 +26,48 @@ Descargar y administrar bots JavaScript que automaticen respuestas a notificacio
 | Opción | Función |
 |--------|---------|
 | Auto-actualización | WorkManager verifica cada 6 h |
-| Acceso a imágenes en notificaciones | El bot puede leer adjuntos entrantes |
-| Carpeta WhatsApp (SAF) | Lee imágenes cuando la notif. solo muestra placeholder |
+| Acceso a archivos en notificaciones | El bot puede leer adjuntos entrantes (imagen, PDF, TXT, audio) |
+| Carpeta WhatsApp (SAF) | Lee imágenes, documentos y audio cuando la notif. solo muestra placeholder |
 | Variables de entorno | `CLAVE='valor'` por línea, accesibles con `Android.getenv` |
 | Modo Debug / Ver Logs | Diagnóstico vía etiqueta `BotJS` |
 
 **Nota:** Las respuestas del bot son solo texto. No se pueden enviar imágenes como reply.
+
+## Adjuntos y carpeta de WhatsApp
+
+El bot puede leer archivos que llegan en la notificación (imagen, PDF, TXT y audio) cuando activás **Acceso a archivos en notificaciones**. Para las notificaciones de WhatsApp que solo muestran un placeholder ("📷 Foto", "🎵 Audio"), podés vincular además la carpeta de WhatsApp para que el bot busque el archivo real.
+
+### Vincular la carpeta
+
+1. En **Ajustes → Bot JavaScript**, tocá **Carpeta WhatsApp (SAF)**.
+2. Elegí la **raíz** `WhatsApp` (o `WhatsApp Business`) que muestra el selector de Android. También sirve una raíz de cuenta `accounts/<n>` si tenés varias cuentas.
+3. No elijas una subcarpeta de medios como `Media`, `Databases` o `WhatsApp Images`: el selector no puede indexar el resto de la estructura y la vinculación se rechaza.
+
+Watomagic guarda un índice de las carpetas de medios (`WhatsApp Images`, `WhatsApp Documents`, `WhatsApp Audio`, notas de voz, etc.) y conserva el permiso de lectura que otorga Android. No se copian archivos hasta que el bot los necesita.
+
+### Re-vincular
+
+Si cambiás de cuenta, de teléfono o movés la carpeta, usá **Re-vincular** y elegí la raíz de nuevo: la nueva selección reemplaza el vínculo anterior. Las notificaciones nuevas ya usan el índice actualizado.
+
+### Desvincular o permiso revocado
+
+- Para **desvincular**, tocá **Desvincular** en la tarjeta de la carpeta de WhatsApp. También podés quitar el permiso desde los ajustes de Android (*Apps → Watomagic → Permisos → Archivos y multimedia*).
+- Si revocás el permiso con la app abierta, Watomagic detecta que el acceso ya no es válido, deja de mostrar la carpeta como vinculada y descarta el índice. El bot recibe `null` en las APIs de WhatsApp SAF hasta que vuelvas a vincular.
+- Desvincular no borra los adjuntos ya extraídos de notificaciones anteriores; esos se limpian solos según la caché.
+
+### Límites reales
+
+| Tipo | Por defecto | Máximo configurable |
+|---|---|---|
+| Imagen | 5 MB | 5 MB |
+| Documento (PDF/TXT) | 20 MB | 100 MB |
+| Audio | 16 MB | 16 MB |
+| Base64 (transporte) | 8 MB | 20 MB |
+
+- El mínimo configurable es **1 MB**.
+- Los topes se ajustan en **Límites de adjuntos** dentro de BotConfig. Un archivo que supera su límite no se entrega al bot.
+- La caché interna guarda hasta **200 MB** durante **24 h**; los archivos con menos de **1 h** no se borran y la limpieza corre cada **6 h**.
+- Los tipos `VIDEO` y `OTHER` no se admiten.
 
 ## Comportamiento
 
@@ -50,9 +86,9 @@ Si el bot falla (error, timeout, rate limit), en un **chat directo** Watomagic u
 
 | Problema | Causa probable | Acción |
 |----------|----------------|--------|
-| `Bot code validation failed` | >100 KB o patrones prohibidos | Revisar el script |
+| `Bot validation failed` | >100 KB o patrones prohibidos | Revisar el script |
 | `Only HTTPS URLs are allowed` | URL insegura | Usar hosting HTTPS |
-| `Bot execution exceeded 5000ms` | API externa lenta | Cachear o simplificar |
+| `Bot execution timed out` | API externa lenta o bucle intensivo | Cachear o simplificar |
 | Respuestas repetidas | Sin rate limiting en el bot | Usar `Android.storage*` |
 
 ## Más información

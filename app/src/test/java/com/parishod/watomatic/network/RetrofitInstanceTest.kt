@@ -33,19 +33,6 @@ class RetrofitInstanceTest {
         assertTrue(RetrofitInstance.OPENAI_BASE_URL.startsWith("https://"))
     }
 
-    @Test
-    fun `ATOMATIC_AI_BASE_URL ends with slash`() {
-        assertTrue(
-            "Atomatic AI base URL must end with /",
-            RetrofitInstance.ATOMATIC_AI_BASE_URL.endsWith("/")
-        )
-    }
-
-    @Test
-    fun `ATOMATIC_AI_BASE_URL is https`() {
-        assertTrue(RetrofitInstance.ATOMATIC_AI_BASE_URL.startsWith("https://"))
-    }
-
     // --- GitHub Retrofit instance ---
 
     @Test
@@ -132,28 +119,6 @@ class RetrofitInstanceTest {
         assertNotSame(first, second)
     }
 
-    // --- Atomatic AI Retrofit instance ---
-
-    @Test
-    fun `getAtomaticAIRetrofitInstance returns non-null`() {
-        assertNotNull(RetrofitInstance.getAtomaticAIRetrofitInstance())
-    }
-
-    @Test
-    fun `getAtomaticAIRetrofitInstance uses Atomatic base URL`() {
-        val instance = RetrofitInstance.getAtomaticAIRetrofitInstance()
-        assertEquals(RetrofitInstance.ATOMATIC_AI_BASE_URL, instance.baseUrl().toString())
-    }
-
-    @Test
-    fun `getAtomaticAIRetrofitInstance has GsonConverterFactory`() {
-        val instance = RetrofitInstance.getAtomaticAIRetrofitInstance()
-        assertTrue(
-            "Should contain GsonConverterFactory",
-            instance.converterFactories().any { it is GsonConverterFactory }
-        )
-    }
-
     // --- Error parsing ---
 
     @Test
@@ -162,9 +127,4 @@ class RetrofitInstanceTest {
         assertNull(RetrofitInstance.parseOpenAIError(response))
     }
 
-    @Test
-    fun `parseAtomaticAIError returns null for null error body`() {
-        val response = retrofit2.Response.success<String>("ok")
-        assertNull(RetrofitInstance.parseAtomaticAIError(response))
-    }
 }

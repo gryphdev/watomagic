@@ -25,18 +25,13 @@ class ConstantsTest {
     }
 
     @Test
-    fun `SUPPORTED_APPS contains Facebook Messenger Lite`() {
+    fun `SUPPORTED_APPS contains Messenger Lite`() {
         assertTrue(Constants.SUPPORTED_APPS.any { it.packageName == "com.facebook.mlite" })
     }
 
     @Test
-    fun `SUPPORTED_APPS contains LinkedIn`() {
-        assertTrue(Constants.SUPPORTED_APPS.any { it.packageName == "com.linkedin.android" })
-    }
-
-    @Test
-    fun `SUPPORTED_APPS has five entries`() {
-        assertEquals(5, Constants.SUPPORTED_APPS.size)
+    fun `SUPPORTED_APPS has four entries`() {
+        assertEquals(4, Constants.SUPPORTED_APPS.size)
     }
 
     @Test
@@ -88,15 +83,17 @@ class ConstantsTest {
     }
 
     @Test
-    fun `LinkedIn is marked as experimental`() {
-        val linkedin = Constants.SUPPORTED_APPS.first { it.packageName == "com.linkedin.android" }
-        assertTrue(linkedin.isExperimental)
+    fun `SUPPORTED_APPS contains WhatsApp, Messenger and Telegram`() {
+        val packages = Constants.SUPPORTED_APPS.map { it.packageName }
+        assertTrue(packages.contains("com.whatsapp"))
+        assertTrue(packages.contains("com.facebook.orca"))
+        assertTrue(packages.contains("org.telegram.messenger"))
     }
 
     @Test
-    fun `non-LinkedIn apps are not experimental`() {
-        val nonExperimental = Constants.SUPPORTED_APPS.filter { it.packageName != "com.linkedin.android" }
-        assertFalse(nonExperimental.any { it.isExperimental })
+    fun `SUPPORTED_APPS package names are unique`() {
+        val packages = Constants.SUPPORTED_APPS.map { it.packageName }
+        assertEquals(packages.size, packages.toSet().size)
     }
 
     @Test
@@ -115,8 +112,7 @@ class ConstantsTest {
     }
 
     @Test
-    fun `EMAIL_ADDRESS is set`() {
-        assertTrue(Constants.EMAIL_ADDRESS.isNotEmpty())
-        assertTrue(Constants.EMAIL_ADDRESS.contains("@"))
+    fun `EMAIL_ADDRESS is empty placeholder`() {
+        assertEquals("", Constants.EMAIL_ADDRESS)
     }
 }

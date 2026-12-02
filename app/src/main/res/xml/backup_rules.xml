@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup rules for API 29 and lower (android:fullBackupContent).
+
+    The WhatsApp SAF tree URI, the discovery index and the detected profile live in their
+    own preferences file (PreferencesManager.WHATSAPP_SAF_PREFS_NAME). They are excluded
+    because the persisted URI grant itself is never part of a backup: restoring the URI or
+    the index without the grant would leave the app reporting a folder it cannot read.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="whatsapp_saf_prefs.xml" />
+</full-backup-content>

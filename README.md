@@ -36,6 +36,7 @@ Sistema de bots JavaScript descargables que permite personalizar completamente l
 - ✅ **Motor Rhino JavaScript** (ES5/ES6 parcial) con interoperabilidad Java↔JS completa y APIs controladas (`Android.log`, `Android.httpRequest`, storage)
 - ✅ **GUI completa** - Pantalla Material 3 para configurar, probar y gestionar bots
 - ✅ **Auto-updates** - WorkManager verificando nuevas versiones cada 6 horas
+- ✅ **Adjuntos multi-tipo** - imágenes (5 MB), PDF/TXT (20 MB) y audio (16 MB) desde notificaciones, subida multipart y lectura de la carpeta de WhatsApp vía SAF para placeholders
 - ✅ **Seguridad robusta** - Timeout 5s, rate limiting (100 ejecuciones/min en chats directos y 30/min en grupos, 3 min entre descargas), validación de patrones peligrosos
 - ✅ **Fallback automático** - En chats directos, si el bot falla usa respuesta estática/OpenAI; en grupos nunca hay fallback
 

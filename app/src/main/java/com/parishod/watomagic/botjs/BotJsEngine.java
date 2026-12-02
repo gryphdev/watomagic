@@ -1,13 +1,21 @@
 package com.parishod.watomagic.botjs;
 
 import android.content.Context;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
+import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 import com.parishod.watomagic.model.preferences.PreferencesManager;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.mozilla.javascript.ClassShutter;
 import org.mozilla.javascript.Function;
 import org.mozilla.javascript.NativeJSON;
 import org.mozilla.javascript.NativeObject;
@@ -28,11 +36,36 @@ import java.util.Map;
  * - API estándar JSR-223 de Java
  * - Tamaño pequeño (~1.5 MB)
  * - 100% Java (sin binarios nativos)
+ *
+ * <p>El sandbox combina tres capas: un scope creado con
+ * {@code initSafeStandardObjects()} (sin {@code Packages}/{@code java}/{@code javax}),
+ * un {@link ClassShutter} que veta cualquier clase Java y un observador de instrucciones
+ * que aborta la ejecución al vencer el deadline.</p>
  */
 public class BotJsEngine {
 
     private static final String TAG = "BotJsEngine";
     private static final int EXECUTION_TIMEOUT_MS = 5_000;
+    /** Margen para que el observador corte antes del timeout duro del executor. */
+    private static final long INSTRUCTION_DEADLINE_MS = EXECUTION_TIMEOUT_MS - 500L;
+    private static final int INSTRUCTION_OBSERVER_THRESHOLD = 1_000;
+    private static final int MAX_INTERPRETER_STACK_DEPTH = 100;
+
+    /**
+     * Veta toda clase Java. La API de Android se expone como funciones JS, así que ningún
+     * bot legítimo necesita acceso a clases del host.
+     */
+    private static final ClassShutter DENY_ALL_CLASSES = className -> false;
+
+    /**
+     * Globals de LiveConnect que {@code initSafeStandardObjects()} no instala, pero que se
+     * eliminan igualmente por si Rhino cambia de comportamiento entre versiones.
+     */
+    private static final String[] BLOCKED_GLOBALS = {
+            "Packages", "java", "javax", "javafx", "org", "com", "edu", "net",
+            "getClass", "getClassLoader", "forName", "loadClass", "defineClass",
+            "importClass", "importPackage", "JavaAdapter", "JavaImporter", "Continuation"
+    };
 
     private final Context context;
     private final BotAndroidAPI androidAPI;
@@ -55,23 +88,19 @@ public class BotJsEngine {
                              @NonNull NotificationData notificationData)
             throws BotExecutionException {
         Callable<String> task = () -> {
-            // Create Rhino Context on the execution thread (required for thread-local Context)
-            org.mozilla.javascript.Context rhinoContext = org.mozilla.javascript.Context.enter();
+            // Context created per execution thread, with its own instruction watchdog.
+            DeadlineContextFactory factory = new DeadlineContextFactory(
+                    System.currentTimeMillis() + INSTRUCTION_DEADLINE_MS);
+            org.mozilla.javascript.Context rhinoContext = factory.enterContext();
             try {
-                // Configurar para Android (modo interpretado, no compilado)
-                rhinoContext.setOptimizationLevel(-1);
-
-                // Configurar límites de seguridad
-                rhinoContext.setInstructionObserverThreshold(10000);
-                rhinoContext.setMaximumInterpreterStackDepth(100);
-
-                // Crear scope global con objetos estándar de JavaScript
-                Scriptable scope = rhinoContext.initStandardObjects();
+                // Sandbox primero: el script nunca se evalúa sin ClassShutter ni sin límites.
+                Scriptable scope = createSandboxedScope(rhinoContext);
 
                 // Initialize attachment extractor and store attachments from notification
                 attachmentExtractor = new AttachmentExtractor(context);
                 whatsAppMediaResolver = new WhatsAppMediaResolver(context);
                 currentAttachments = notificationData.getAttachments();
+                androidAPI.setCurrentAttachments(currentAttachments);
 
                 // Inyectar API de Android en este scope
                 injectAndroidAPIs(rhinoContext, scope);
@@ -106,6 +135,12 @@ public class BotJsEngine {
                     return org.mozilla.javascript.Context.toString(result);
                 }
 
+            } catch (ScriptTimeoutError e) {
+                throw new BotExecutionException(
+                        "Bot execution timed out",
+                        e.getMessage() != null ? e.getMessage() : "Instruction deadline reached",
+                        Log.getStackTraceString(e)
+                );
             } catch (Exception e) {
                 String errorMessage = e.getMessage() != null ? e.getMessage() : "Unknown error";
                 throw new BotExecutionException(
@@ -130,6 +165,96 @@ public class BotJsEngine {
             }
             throw new BotExecutionException("Bot execution failed",
                     e.getMessage(), Log.getStackTraceString(e));
+        }
+    }
+
+    /**
+     * Creates a sandboxed global scope: Rhino safe standard objects (no LiveConnect
+     * importer), ES6 language level, a class shutter that denies every Java class and the
+     * instruction observer that bounds {@code while(true)} loops.
+     *
+     * <p>Must be called once per {@link org.mozilla.javascript.Context}: Rhino rejects a
+     * second {@link org.mozilla.javascript.Context#setClassShutter} call.</p>
+     */
+    @NonNull
+    @VisibleForTesting
+    static Scriptable createSandboxedScope(@NonNull org.mozilla.javascript.Context rhinoContext) {
+        // Modo interpretado: obligatorio para el contador de instrucciones.
+        rhinoContext.setOptimizationLevel(-1);
+        rhinoContext.setLanguageVersion(org.mozilla.javascript.Context.VERSION_ES6);
+        rhinoContext.setMaximumInterpreterStackDepth(MAX_INTERPRETER_STACK_DEPTH);
+        rhinoContext.setInstructionObserverThreshold(INSTRUCTION_OBSERVER_THRESHOLD);
+        rhinoContext.setClassShutter(DENY_ALL_CLASSES);
+
+        // initSafeStandardObjects no instala Packages/java/javax/getClass/importPackage.
+        Scriptable scope = rhinoContext.initSafeStandardObjects();
+        removeBlockedGlobals(scope);
+        return scope;
+    }
+
+    private static void removeBlockedGlobals(@NonNull Scriptable scope) {
+        for (String name : BLOCKED_GLOBALS) {
+            try {
+                if (scope.has(name, scope)) {
+                    ScriptableObject.deleteProperty(scope, name);
+                    Log.w(TAG, "Removed sandbox global: " + name);
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not remove sandbox global " + name, e);
+            }
+        }
+    }
+
+    /**
+     * Evaluates a script with the same sandbox and instruction deadline used by
+     * {@link #executeBot}. Exists so tests can prove the sandbox and the timeout without a
+     * full notification.
+     */
+    @Nullable
+    @VisibleForTesting
+    static Object evaluateSandboxed(@NonNull String source, long budgetMs) {
+        DeadlineContextFactory factory =
+                new DeadlineContextFactory(System.currentTimeMillis() + budgetMs);
+        org.mozilla.javascript.Context rhinoContext = factory.enterContext();
+        try {
+            Scriptable scope = createSandboxedScope(rhinoContext);
+            return rhinoContext.evaluateString(scope, source, "sandbox-test.js", 1, null);
+        } finally {
+            org.mozilla.javascript.Context.exit();
+        }
+    }
+
+    /** Error lanzado desde el observador de instrucciones; corta el script en curso. */
+    @VisibleForTesting
+    static final class ScriptTimeoutError extends Error {
+        ScriptTimeoutError(@NonNull String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * ContextFactory que revisa el deadline cada {@link #INSTRUCTION_OBSERVER_THRESHOLD}
+     * instrucciones interpretadas. Sin esto el {@code while(true)} de un bot sobrevivía al
+     * timeout del executor.
+     */
+    @VisibleForTesting
+    static final class DeadlineContextFactory extends org.mozilla.javascript.ContextFactory {
+
+        private final long deadlineMs;
+
+        DeadlineContextFactory(long deadlineMs) {
+            this.deadlineMs = deadlineMs;
+        }
+
+        @Override
+        protected void observeInstructionCount(org.mozilla.javascript.Context cx, int instructionCount) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new ScriptTimeoutError("Bot execution was cancelled");
+            }
+            if (System.currentTimeMillis() > deadlineMs) {
+                throw new ScriptTimeoutError("Bot execution exceeded the "
+                        + "instruction deadline");
+            }
         }
     }
 
@@ -326,6 +451,91 @@ public class BotJsEngine {
                                 return base64 != null ? base64 : null;
                             }
                         };
+                    } else if ("getAttachmentInfo".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                if (args.length == 0 || args[0] == null) {
+                                    return null;
+                                }
+                                String attachmentId = org.mozilla.javascript.Context.toString(args[0]);
+                                String info = androidAPI.getAttachmentInfo(attachmentExtractor, attachmentId);
+                                return info != null ? info : null;
+                            }
+                        };
+                    } else if ("listAttachments".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                return androidAPI.listAttachments(attachmentExtractor);
+                            }
+                        };
+                    } else if ("getWhatsAppStorageInfo".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                return androidAPI.getWhatsAppStorageInfo(context);
+                            }
+                        };
+                    } else if ("validateWhatsAppMediaAccess".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                return androidAPI.validateWhatsAppMediaAccess(whatsAppMediaResolver);
+                            }
+                        };
+                    } else if ("readLatestWhatsAppMedia".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                if (args.length == 0 || args[0] == null) {
+                                    return null;
+                                }
+                                double timestamp = org.mozilla.javascript.Context.toNumber(args[0]);
+                                String kind = optionalString(args, 1);
+                                String base64 = androidAPI.readLatestWhatsAppMedia(
+                                        whatsAppMediaResolver, (long) timestamp, kind);
+                                return base64 != null ? base64 : null;
+                            }
+                        };
+                    } else if ("readLatestWhatsAppMediaInfo".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                if (args.length == 0 || args[0] == null) {
+                                    return null;
+                                }
+                                double timestamp = org.mozilla.javascript.Context.toNumber(args[0]);
+                                String kind = optionalString(args, 1);
+                                String info = androidAPI.readLatestWhatsAppMediaInfo(
+                                        whatsAppMediaResolver, (long) timestamp, kind);
+                                return info != null ? info : null;
+                            }
+                        };
+                    } else if ("uploadAttachment".equals(name)) {
+                        return new org.mozilla.javascript.BaseFunction() {
+                            @Override
+                            public Object call(org.mozilla.javascript.Context cx, Scriptable scope, Scriptable thisObj, Object[] args) {
+                                if (args.length < 2 || args[0] == null || args[1] == null) {
+                                    throw ScriptRuntime.constructError("TypeError",
+                                            "uploadAttachment requires url and attachment id");
+                                }
+                                String url = org.mozilla.javascript.Context.toString(args[0]);
+                                String attachmentId = org.mozilla.javascript.Context.toString(args[1]);
+                                String field = optionalString(args, 2);
+                                String headers = null;
+                                if (args.length > 3 && args[3] != null
+                                        && args[3] != org.mozilla.javascript.Context.getUndefinedValue()) {
+                                    if (args[3] instanceof Scriptable) {
+                                        headers = (String) NativeJSON.stringify(cx, scope, args[3], null, null);
+                                    } else {
+                                        headers = org.mozilla.javascript.Context.toString(args[3]);
+                                    }
+                                }
+                                return androidAPI.uploadAttachment(url, attachmentExtractor,
+                                        attachmentId, field, headers);
+                            }
+                        };
                     } else if ("hasWhatsAppMediaAccess".equals(name)) {
                         return new org.mozilla.javascript.BaseFunction() {
                             @Override
@@ -346,6 +556,10 @@ public class BotJsEngine {
                            "getenv".equals(name) ||
                            "getAttachmentPath".equals(name) || "readAttachmentAsBase64".equals(name) ||
                            "getAttachmentThumbnail".equals(name) || "readLatestWhatsAppImage".equals(name) ||
+                           "getAttachmentInfo".equals(name) || "listAttachments".equals(name) ||
+                           "getWhatsAppStorageInfo".equals(name) || "validateWhatsAppMediaAccess".equals(name) ||
+                           "readLatestWhatsAppMedia".equals(name) || "readLatestWhatsAppMediaInfo".equals(name) ||
+                           "uploadAttachment".equals(name) ||
                            "hasWhatsAppMediaAccess".equals(name);
                 }
 
@@ -355,7 +569,10 @@ public class BotJsEngine {
                                       "storageKeys", "httpRequest", "getCurrentTime", "getAppName",
                                       "getenv",
                                       "getAttachmentPath", "readAttachmentAsBase64", "getAttachmentThumbnail",
-                                      "readLatestWhatsAppImage", "hasWhatsAppMediaAccess"};
+                                      "readLatestWhatsAppImage", "hasWhatsAppMediaAccess",
+                                      "getAttachmentInfo", "listAttachments", "getWhatsAppStorageInfo",
+                                      "validateWhatsAppMediaAccess", "readLatestWhatsAppMedia",
+                                      "readLatestWhatsAppMediaInfo", "uploadAttachment"};
                 }
             };
 
@@ -373,7 +590,9 @@ public class BotJsEngine {
             Log.i(TAG, "Available APIs: log, storageGet, storageSet, storageRemove, " +
                       "storageKeys, httpRequest, getCurrentTime, getAppName, getenv, " +
                       "getAttachmentPath, readAttachmentAsBase64, getAttachmentThumbnail, " +
-                      "readLatestWhatsAppImage, hasWhatsAppMediaAccess");
+                      "readLatestWhatsAppImage, hasWhatsAppMediaAccess, getAttachmentInfo, " +
+                      "listAttachments, getWhatsAppStorageInfo, validateWhatsAppMediaAccess, " +
+                      "readLatestWhatsAppMedia, readLatestWhatsAppMediaInfo, uploadAttachment");
             Log.i(TAG, "localStorage API available (wraps Android.storage*)");
 
         } catch (Exception e) {
@@ -532,55 +751,96 @@ public class BotJsEngine {
 
 
     /**
-     * Utilidad interna para mapear NotificationData a JSON.
+     * Convierte un argumento opcional de Rhino a String, tratando null/undefined como ausente.
      */
-    private static final class BotNotificationMapper {
+    @androidx.annotation.Nullable
+    private static String optionalString(Object[] args, int index) {
+        if (args.length <= index || args[index] == null
+                || args[index] == org.mozilla.javascript.Context.getUndefinedValue()) {
+            return null;
+        }
+        return org.mozilla.javascript.Context.toString(args[index]);
+    }
+
+
+    /**
+     * Utilidad interna para mapear NotificationData a JSON.
+     *
+     * <p>Construye el objeto con {@link JSONObject}, que escapa comillas, barras y
+     * caracteres de control (incluidos {@code \t}, {@code \b}, {@code \f} y todo
+     * {@code < 0x20}).</p>
+     */
+    static final class BotNotificationMapper {
         private BotNotificationMapper() {
         }
 
-        static String toJson(NotificationData data) {
-            StringBuilder builder = new StringBuilder();
-            builder.append('{');
-            builder.append("\"id\":").append(data.getStatusBarNotification().getId()).append(',');
-            builder.append("\"appPackage\":\"").append(escape(data.getStatusBarNotification().getPackageName())).append("\",");
-            builder.append("\"title\":\"").append(escape(safeString(data.getStatusBarNotification().getNotification().extras.getCharSequence("android.title")))).append("\",");
-            builder.append("\"body\":\"").append(escape(safeString(data.getStatusBarNotification().getNotification().extras.getCharSequence("android.text")))).append("\",");
-            builder.append("\"timestamp\":").append(data.getStatusBarNotification().getPostTime()).append(',');
-            builder.append("\"isGroup\":").append(data.isGroup());
-            builder.append(",\"isMediaPlaceholder\":").append(data.isMediaPlaceholder());
-            
-            // Add attachments array
-            builder.append(",\"attachments\":[");
-            java.util.List<com.parishod.watomagic.replyproviders.model.AttachmentInfo> attachments = data.getAttachments();
-            for (int i = 0; i < attachments.size(); i++) {
-                if (i > 0) builder.append(',');
-                com.parishod.watomagic.replyproviders.model.AttachmentInfo att = attachments.get(i);
-                builder.append('{');
-                builder.append("\"id\":\"").append(escape(att.getId())).append("\",");
-                builder.append("\"mimeType\":\"").append(escape(att.getMimeType())).append("\",");
-                builder.append("\"size\":").append(att.getSize()).append(',');
-                builder.append("\"hasFile\":").append(att.hasFile());
-                if (att.getThumbnailBase64() != null) {
-                    builder.append(",\"thumbnailBase64\":\"").append(escape(att.getThumbnailBase64())).append("\"");
+        @NonNull
+        static String toJson(@NonNull NotificationData data) {
+            try {
+                StatusBarNotification notification = data.getStatusBarNotification();
+                JSONObject json = new JSONObject();
+                json.put("id", notification.getId());
+                json.put("appPackage", notification.getPackageName());
+                json.put("title", notificationTitle(notification));
+                json.put("body", notificationBody(notification));
+                json.put("timestamp", notification.getPostTime());
+                json.put("isGroup", data.isGroup());
+                json.put("isMediaPlaceholder", data.isMediaPlaceholder());
+
+                JSONArray attachments = new JSONArray();
+                for (AttachmentInfo attachment : data.getAttachments()) {
+                    attachments.put(attachmentToJson(attachment));
                 }
-                builder.append('}');
+                json.put("attachments", attachments);
+                return json.toString();
+            } catch (JSONException e) {
+                // Literal keys with non-null values: unreachable in practice.
+                throw new IllegalStateException("Could not serialize notification", e);
             }
-            builder.append(']');
-            
-            builder.append('}');
-            return builder.toString();
         }
 
-        private static String safeString(CharSequence value) {
+        @NonNull
+        private static JSONObject attachmentToJson(@NonNull AttachmentInfo attachment)
+                throws JSONException {
+            JSONObject json = new JSONObject();
+            json.put("id", safeString(attachment.getId()));
+            json.put("mimeType", safeString(attachment.getMimeType()));
+            json.put("size", attachment.getSize());
+            json.put("hasFile", attachment.hasFile());
+            json.put("filename", safeString(attachment.getFilename()));
+            json.put("extension", safeString(attachment.getExtension()));
+            json.put("kind", safeString(attachment.getKind()));
+            json.put("source", safeString(attachment.getSource()));
+            String thumbnail = attachment.getThumbnailBase64();
+            if (thumbnail != null) {
+                json.put("thumbnailBase64", thumbnail);
+            }
+            return json;
+        }
+
+        @NonNull
+        private static String notificationTitle(@NonNull StatusBarNotification notification) {
+            if (notification.getNotification() == null
+                    || notification.getNotification().extras == null) {
+                return "";
+            }
+            return safeString(notification.getNotification().extras
+                    .getCharSequence("android.title"));
+        }
+
+        @NonNull
+        private static String notificationBody(@NonNull StatusBarNotification notification) {
+            if (notification.getNotification() == null
+                    || notification.getNotification().extras == null) {
+                return "";
+            }
+            return safeString(notification.getNotification().extras
+                    .getCharSequence("android.text"));
+        }
+
+        @NonNull
+        private static String safeString(@Nullable CharSequence value) {
             return value != null ? value.toString() : "";
-        }
-
-        private static String escape(String value) {
-            return value
-                    .replace("\\", "\\\\")
-                    .replace("\"", "\\\"")
-                    .replace("\n", "\\n")
-                    .replace("\r", "\\r");
         }
     }
 }

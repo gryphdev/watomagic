@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup rules for API 31+ (android:dataExtractionRules).
+
+    Same reasoning as backup_rules.xml: the SAF URI, the discovery index and the detected
+    WhatsApp profile are device-specific and depend on a persisted URI grant that is never
+    backed up, so they are excluded from both cloud backup and device-to-device transfer.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="whatsapp_saf_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="whatsapp_saf_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

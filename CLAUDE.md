@@ -138,11 +138,16 @@ com.parishod.watomagic/          # ALL new BotJS code (isolated from upstream)
 │   ├── TimeoutExecutor.java     # 5s timeout enforcement
 │   ├── RateLimiter.java         # 100 exec/min limit
 │   ├── BotRepository.java       # ✅ NEW: Download/update system (268 lines)
+│   ├── AttachmentPolicy.java    # ✅ NEW: MIME/limits/filename/Base64 policy
+│   ├── AttachmentExtractor.java # ✅ NEW: Notification attachment extraction
+│   ├── WhatsAppStorageDiscovery.java # ✅ NEW: Bounded SAF tree discovery
+│   ├── WhatsAppMediaResolver.java    # ✅ NEW: Latest media by timestamp/kind
 │   └── BotExecutionException.java
 ├── activity/botconfig/          # ✅ NEW: Bot configuration UI
 │   └── BotConfigActivity.kt     # Material 3 GUI (219 lines)
 ├── workers/                     # ✅ NEW: Background tasks
-│   └── BotUpdateWorker.java     # Auto-update every 6h (96 lines)
+│   ├── BotUpdateWorker.java     # Auto-update every 6h (96 lines)
+│   └── AttachmentCleanupWorker.java # Cache cleanup every 6h (TTL 24h, 200 MB)
 
 com.parishod.watomatic/          # ORIGINAL Watomatic code (preserve compatibility)
 ├── service/NotificationService  # Modified minimally (~20 lines)
@@ -154,8 +159,10 @@ com.parishod.watomatic/          # ORIGINAL Watomatic code (preserve compatibili
 
 ## BotJS Implementation Status
 
-### Current State (2025-01-21) - ✅ COMPLETE
+### Current State (2026-12-02) - ✅ COMPLETE
 - ✅ Strategy Pattern architecture implemented
+- ✅ **Multi-type attachments** - image, PDF/TXT and audio from notifications, plus WhatsApp SAF media for placeholders
+- ✅ **Hardened bot runtime** - Rhino `ClassShutter`, instruction deadline, sync HTTP with real timeouts and response cap
 - ✅ TypeScript definitions for bot developers (`bot-types.d.ts`)
 - ✅ Example bot with real-world patterns (`example-bot.js`)
 - ✅ Rhino runtime scaffolding (engine, APIs, validators)
@@ -198,21 +205,28 @@ function processNotification(notification) {
 
 ### Bot APIs (Android object)
 - `Android.log(level, message)` - Logging to Logcat
-- `Android.storageGet/Set/Remove(key)` - Persistent key-value storage
-- `Android.httpRequest(options)` - **Synchronous** HTTP/HTTPS requests (HTTPS only, blocks until response)
+- `Android.storageGet/Set/Remove/Keys()` - Persistent key-value storage
+- `Android.httpRequest(options)` - **Synchronous** HTTP/HTTPS (`https` + public host only, max 3 revalidated redirects, 1 MB response cap; connect 10 s / read 30 s / write 15 s)
 - `Android.getCurrentTime()` - Timestamp for rate limiting
 - `Android.getAppName(packageName)` - Friendly app names
+- `Android.getenv(key)` - Environment variables configured in BotConfig
+- `Android.getAttachmentPath(id)`, `readAttachmentAsBase64(id)`, `getAttachmentThumbnail(id)`, `getAttachmentInfo(id)`, `listAttachments()` - Attachments of the **current** notification only
+- `Android.uploadAttachment(url, id, field?, headers?)` - Streaming `multipart/form-data`; returns JSON `{status, body?}` or `{status: 0, error}`
+- `Android.hasWhatsAppMediaAccess()`, `validateWhatsAppMediaAccess()`, `getWhatsAppStorageInfo()`, `readLatestWhatsAppMedia(ts, kind?)`, `readLatestWhatsAppMediaInfo(ts, kind?)` - WhatsApp SAF media for placeholders (`IMAGE`, `DOCUMENT`, `AUDIO` only)
 
-All APIs are exposed via Rhino's `FunctionObject` and custom `ScriptableObject` for seamless Java↔JS interoperability. Each method is explicitly wrapped to ensure proper function exposure in JavaScript.
+Attachment limits: image 5 MB, document 20 MB, audio 16 MB, Base64 8 MB default (20 MB max), minimum 1 MB. `VIDEO` and `OTHER` are rejected.
+
+All APIs are exposed via Rhino's `FunctionObject` and custom `ScriptableObject` for seamless Java↔JS interoperability. Each method is explicitly wrapped to ensure proper function exposure in JavaScript. JSON-returning helpers return **strings** (call `JSON.parse`).
 
 ### Bot Security
-- **Timeout**: 5 seconds max execution
+- **Timeout**: 5 s hard limit; the Rhino instruction observer aborts at ~4.5 s
 - **Size limit**: 100 KB max
-- **Sandbox**: No filesystem, no eval(), no dangerous patterns
-- **HTTPS only**: All network requests must be secure
-- **Rate limiting**: 100 executions per minute (bot execution)
+- **Sandbox**: no Java classes (`ClassShutter` denies everything; no `Packages`/`java`/`javax`/`getClass`/`importPackage`), no `eval()`, no dangerous patterns
+- **No direct filesystem for the bot**: the app reads attachments and WhatsApp SAF media itself and exposes them only through the attachment APIs above
+- **HTTPS only**: All network requests must be secure and target public hosts
+- **Rate limiting**: 100 executions per minute (bot execution), 30/min in groups
 - **Download rate limiting**: 3 minutes between downloads of different bots (bypassed for same URL updates)
-- **ES5 compatibility**: Bots must use ES5 syntax (no `async/await`, use `var`, string concatenation with `+`)
+- **ES5/partial ES6**: no `async/await`; all APIs are synchronous
 
 ## Key Design Decisions
 
@@ -329,7 +343,7 @@ git merge upstream/main
 
 ## Implementation Complete ✅
 
-All core features have been implemented and migrated to Rhino as of 2025-01-21:
+All core features have been implemented and migrated to Rhino as of 2026-12-02:
 
 1. ✅ **BotJsEngine connected** - Runtime fully functional
 2. ✅ **BotJsReplyProvider created** - Bot execution integrated into notification flow
@@ -343,6 +357,7 @@ All core features have been implemented and migrated to Rhino as of 2025-01-21:
 
 - **Download bots** from any HTTPS URL with optional SHA-256 validation
 - **Execute bots** automatically on incoming notifications
+- **Read attachments** (image, PDF/TXT, audio) from notifications and WhatsApp SAF placeholders, with per-type limits and streaming multipart upload
 - **Auto-update** bots every 6 hours (configurable)
 - **GUI configuration** - Enable/disable, set URL, view bot info, test execution
 - **Secure sandbox** - 5s timeout, size limits, HTTPS-only, rate limiting (100 exec/min, 3 min between downloads)

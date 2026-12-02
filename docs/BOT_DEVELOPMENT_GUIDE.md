@@ -65,7 +65,7 @@ function processNotification(notification) {
 ## 6. Patrones útiles
 - **Rate limiting**: almacenar marca temporal en `Android.storage*`.
 - **Lists dinámicas**: usar `storageKeys()` para enumerar claves por app.
-- **HTTP síncrono**: `Android.httpRequest({ url, method, headers, body })` bloquea hasta recibir respuesta (máximo 4 segundos). Siempre devuelve texto; parsearlo con `JSON.parse`.
+- **HTTP síncrono**: `Android.httpRequest({ url, method, headers, body })` bloquea hasta recibir respuesta. Timeouts reales: conexión 10 s, lectura 30 s, escritura 15 s; la respuesta se limita a 1 MB y solo se permiten `https://` a hosts públicos (máx. 3 redirects revalidados). Siempre devuelve texto; parsearlo con `JSON.parse`.
 - **Fallback**: en caso de error lanzar `throw new Error('motivo')`; en chats directos Watomagic retornará al mensaje estático, mientras que en grupos el error queda en silencio.
 - **Grupos**: `notification.isGroup` distingue chats grupales; en grupos solo un `REPLY` con texto no vacío responde.
 - **ES5 syntax**: Usar `var` en lugar de `const`/`let`, concatenación con `+` en lugar de template literals, `function` en lugar de arrow functions.
@@ -105,16 +105,33 @@ function processNotification(notification) {
    */
   ```
 
-## 10. Lectura de imágenes (opcional)
+## 10. Lectura de archivos (opcional)
 
-Si el usuario activó acceso a adjuntos, `notification.attachments` contiene metadatos. Para placeholders de WhatsApp:
+Si el usuario activó acceso a adjuntos, `notification.attachments` contiene metadatos de imágenes, PDF, TXT y audio (`filename`, `extension`, `kind`, `mimeType`, `size`, `hasThumbnail`). `kind` solo puede ser `IMAGE`, `DOCUMENT` o `AUDIO`; `VIDEO` y `OTHER` no se emiten. Límites por defecto: imagen 5 MB, documento 20 MB, audio 16 MB (mínimo configurable 1 MB); Base64 8 MB por defecto y 20 MB máximo. Para imágenes pequeñas se puede usar Base64; para PDF/audio grandes, multipart:
 
 ```javascript
-if (notification.isMediaPlaceholder && Android.hasWhatsAppMediaAccess()) {
-  var img = Android.readLatestWhatsAppImage(notification.timestamp);
-  // img es Base64 JPEG o null
+if (notification.attachments && notification.attachments.length > 0) {
+  var att = notification.attachments[0];
+  if (att.kind === 'IMAGE' && att.hasFile) {
+    var img = Android.readAttachmentAsBase64(att.id);
+  } else if (att.hasFile) {
+    var result = JSON.parse(Android.uploadAttachment(
+      'https://api.example.com/upload', att.id, 'file'));
+  }
 }
 ```
+
+Para placeholders de WhatsApp:
+
+```javascript
+if (notification.isMediaPlaceholder && Android.validateWhatsAppMediaAccess()) {
+  // readLatestWhatsAppMediaInfo devuelve un STRING JSON, no un objeto.
+  var info = JSON.parse(Android.readLatestWhatsAppMediaInfo(notification.timestamp, 'DOCUMENT'));
+  var pdfBase64 = Android.readLatestWhatsAppMedia(notification.timestamp, 'DOCUMENT');
+}
+```
+
+La carpeta SAF que se elige es la **raíz** `WhatsApp` (o `WhatsApp Business`) o una cuenta `accounts/<n>`, nunca una subcarpeta de medios. `readLatestWhatsAppMedia*` solo acepta `IMAGE`, `DOCUMENT` y `AUDIO`; con `VIDEO` u `OTHER` devuelve `null`.
 
 Las respuestas siguen siendo solo texto (`replyText`).
 

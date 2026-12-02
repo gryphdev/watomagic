@@ -66,15 +66,37 @@ public class PreferencesManager {
     private final String KEY_BOT_JS_DEBUG_MODE = "pref_bot_js_debug_mode";
     private final String KEY_BOT_JS_ATTACHMENT_ACCESS_ENABLED = "pref_bot_js_attachment_access_enabled";
     private final String KEY_BOT_JS_WHATSAPP_MEDIA_TREE_URI = "pref_bot_js_whatsapp_media_tree_uri";
+    private final String KEY_BOT_JS_WHATSAPP_INDEX_JSON = "pref_bot_js_whatsapp_index_json";
+    private final String KEY_BOT_JS_WHATSAPP_PROFILE = "pref_bot_js_whatsapp_profile";
+    private final String KEY_BOT_JS_LIMIT_IMAGE_BYTES = "pref_bot_js_limit_image_bytes";
+    private final String KEY_BOT_JS_LIMIT_DOCUMENT_BYTES = "pref_bot_js_limit_document_bytes";
+    private final String KEY_BOT_JS_LIMIT_AUDIO_BYTES = "pref_bot_js_limit_audio_bytes";
+    private final String KEY_BOT_JS_LIMIT_BASE64_BYTES = "pref_bot_js_limit_base64_bytes";
     private final String KEY_BOT_JS_ENV_VARS = "pref_bot_js_env_vars";
+
+    /**
+     * Storage for the SAF tree URI, the discovery index and the detected WhatsApp profile.
+     * It lives in its own file so the backup rules can exclude it: the persisted URI grant
+     * itself is never backed up, and restoring a stale URI/index would leave the UI
+     * reporting a folder that is no longer readable.
+     */
+    public static final String WHATSAPP_SAF_PREFS_NAME = "whatsapp_saf_prefs";
+
+    /**
+     * Sentinel returned by the limit getters when the user never configured a value,
+     * so {@code AttachmentPolicy} can keep its own defaults instead of persisting them.
+     */
+    public static final long LIMIT_NOT_CONFIGURED = -1L;
     private static PreferencesManager _instance;
     private final SharedPreferences _sharedPrefs;
+    private final SharedPreferences _whatsAppSafPrefs;
     private SharedPreferences _encryptedSharedPrefs;
     private final Context thisAppContext;
 
     private PreferencesManager(Context context) {
         thisAppContext = context;
         _sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
+        _whatsAppSafPrefs = context.getSharedPreferences(WHATSAPP_SAF_PREFS_NAME, Context.MODE_PRIVATE);
         try {
             String masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC);
 
@@ -624,11 +646,11 @@ public class PreferencesManager {
 
     @Nullable
     public String getBotJsWhatsAppMediaTreeUri() {
-        return _sharedPrefs.getString(KEY_BOT_JS_WHATSAPP_MEDIA_TREE_URI, null);
+        return _whatsAppSafPrefs.getString(KEY_BOT_JS_WHATSAPP_MEDIA_TREE_URI, null);
     }
 
     public void setBotJsWhatsAppMediaTreeUri(@Nullable String uri) {
-        SharedPreferences.Editor editor = _sharedPrefs.edit();
+        SharedPreferences.Editor editor = _whatsAppSafPrefs.edit();
         if (uri == null || uri.isEmpty()) {
             editor.remove(KEY_BOT_JS_WHATSAPP_MEDIA_TREE_URI);
         } else {
@@ -638,7 +660,109 @@ public class PreferencesManager {
     }
 
     public boolean hasBotJsWhatsAppMediaAccess() {
-        return getBotJsWhatsAppMediaTreeUri() != null;
+        String treeUriString = getBotJsWhatsAppMediaTreeUri();
+        if (treeUriString == null || treeUriString.isEmpty()) {
+            return false;
+        }
+        try {
+            android.net.Uri treeUri = android.net.Uri.parse(treeUriString);
+            if (!android.provider.DocumentsContract.isTreeUri(treeUri)) {
+                return false;
+            }
+            for (android.content.UriPermission permission
+                    : thisAppContext.getContentResolver().getPersistedUriPermissions()) {
+                if (permission.isReadPermission() && treeUri.equals(permission.getUri())) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return false;
+    }
+
+    @Nullable
+    public String getBotJsWhatsAppIndexJson() {
+        return _whatsAppSafPrefs.getString(KEY_BOT_JS_WHATSAPP_INDEX_JSON, null);
+    }
+
+    public void setBotJsWhatsAppIndexJson(@Nullable String json) {
+        SharedPreferences.Editor editor = _whatsAppSafPrefs.edit();
+        if (json == null || json.isEmpty()) {
+            editor.remove(KEY_BOT_JS_WHATSAPP_INDEX_JSON);
+        } else {
+            editor.putString(KEY_BOT_JS_WHATSAPP_INDEX_JSON, json);
+        }
+        editor.apply();
+    }
+
+    @Nullable
+    public String getBotJsWhatsAppProfile() {
+        return _whatsAppSafPrefs.getString(KEY_BOT_JS_WHATSAPP_PROFILE, null);
+    }
+
+    public void setBotJsWhatsAppProfile(@Nullable String profile) {
+        SharedPreferences.Editor editor = _whatsAppSafPrefs.edit();
+        if (profile == null || profile.isEmpty()) {
+            editor.remove(KEY_BOT_JS_WHATSAPP_PROFILE);
+        } else {
+            editor.putString(KEY_BOT_JS_WHATSAPP_PROFILE, profile);
+        }
+        editor.apply();
+    }
+
+    /**
+     * Removes the persisted SAF tree URI, the cached discovery index and the profile.
+     * It does not touch the per-type size limits.
+     */
+    public void clearBotJsWhatsAppMedia() {
+        _whatsAppSafPrefs.edit()
+                .remove(KEY_BOT_JS_WHATSAPP_MEDIA_TREE_URI)
+                .remove(KEY_BOT_JS_WHATSAPP_INDEX_JSON)
+                .remove(KEY_BOT_JS_WHATSAPP_PROFILE)
+                .apply();
+    }
+
+    public long getBotJsImageLimitBytes() {
+        return _sharedPrefs.getLong(KEY_BOT_JS_LIMIT_IMAGE_BYTES, LIMIT_NOT_CONFIGURED);
+    }
+
+    public void setBotJsImageLimitBytes(long bytes) {
+        putLimit(KEY_BOT_JS_LIMIT_IMAGE_BYTES, bytes);
+    }
+
+    public long getBotJsDocumentLimitBytes() {
+        return _sharedPrefs.getLong(KEY_BOT_JS_LIMIT_DOCUMENT_BYTES, LIMIT_NOT_CONFIGURED);
+    }
+
+    public void setBotJsDocumentLimitBytes(long bytes) {
+        putLimit(KEY_BOT_JS_LIMIT_DOCUMENT_BYTES, bytes);
+    }
+
+    public long getBotJsAudioLimitBytes() {
+        return _sharedPrefs.getLong(KEY_BOT_JS_LIMIT_AUDIO_BYTES, LIMIT_NOT_CONFIGURED);
+    }
+
+    public void setBotJsAudioLimitBytes(long bytes) {
+        putLimit(KEY_BOT_JS_LIMIT_AUDIO_BYTES, bytes);
+    }
+
+    public long getBotJsBase64LimitBytes() {
+        return _sharedPrefs.getLong(KEY_BOT_JS_LIMIT_BASE64_BYTES, LIMIT_NOT_CONFIGURED);
+    }
+
+    public void setBotJsBase64LimitBytes(long bytes) {
+        putLimit(KEY_BOT_JS_LIMIT_BASE64_BYTES, bytes);
+    }
+
+    private void putLimit(String key, long bytes) {
+        SharedPreferences.Editor editor = _sharedPrefs.edit();
+        if (bytes < 0L) {
+            editor.remove(key);
+        } else {
+            editor.putLong(key, bytes);
+        }
+        editor.apply();
     }
 
     public void setBotJsEnvVars(String envVars) {

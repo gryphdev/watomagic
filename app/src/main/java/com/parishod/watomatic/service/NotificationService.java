@@ -30,6 +30,9 @@ import com.parishod.watomagic.replyproviders.model.NotificationData;
 
 import static java.lang.Math.max;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 public class NotificationService extends NotificationListenerService {
@@ -92,12 +95,57 @@ public class NotificationService extends NotificationListenerService {
 
     private DbUtils dbUtils;
 
+    /**
+     * Single-thread queue for the whole reply pipeline. It preserves notification
+     * order, keeps DB access, attachment extraction and disk I/O off the main
+     * thread (and therefore out of {@code onNotificationPosted}), and is tied to
+     * the service lifecycle so it never leaks a {@link Context}.
+     */
+    private final Object replyQueueLock = new Object();
+    private ExecutorService replyExecutor;
+
+    private ExecutorService getReplyExecutor() {
+        synchronized (replyQueueLock) {
+            if (replyExecutor == null || replyExecutor.isShutdown()) {
+                replyExecutor = Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "notification-reply");
+                    thread.setPriority(Thread.NORM_PRIORITY - 1);
+                    thread.setDaemon(true);
+                    return thread;
+                });
+            }
+            return replyExecutor;
+        }
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         super.onNotificationPosted(sbn);
-        if (canReply(sbn) && shouldReply(sbn)) {
-            sendReply(sbn);
+        try {
+            getReplyExecutor().execute(() -> {
+                try {
+                    if (canReply(sbn) && shouldReply(sbn)) {
+                        sendReply(sbn);
+                    }
+                } catch (Exception e) {
+                    Log.e(TAG, "Error processing notification", e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            Log.w(TAG, "Reply queue rejected notification", e);
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        synchronized (replyQueueLock) {
+            if (replyExecutor != null) {
+                // Graceful shutdown: notifications already queued are still processed.
+                replyExecutor.shutdown();
+                replyExecutor = null;
+            }
+        }
+        super.onDestroy();
     }
 
     private boolean canReply(StatusBarNotification sbn) {
@@ -292,9 +340,12 @@ public class NotificationService extends NotificationListenerService {
         String rawTitle = NotificationUtils.getTitleRaw(sbn);
         //android.text returning SpannableString
         SpannableString rawText = SpannableString.valueOf("" + sbn.getNotification().extras.get("android.text"));
-        // Detect possible group image message by checking for colon and text starts with camera icon #181
+        // Detect possible group media message by checking for colon and a media placeholder
+        // (image, document, audio or video) instead of only the camera emoji #181
+        String rawTextValue = rawText != null ? rawText.toString() : null;
         boolean isPossiblyAnImageGrpMsg = ((rawTitle != null) && (": ".contains(rawTitle) || "@ ".contains(rawTitle)))
-                && ((rawText != null) && rawText.toString().contains("\uD83D\uDCF7"));
+                && com.parishod.watomagic.botjs.MediaPlaceholderDetector.detectMediaKind(
+                        sbn.getPackageName(), rawTextValue) != null;
         return !isPossiblyAnImageGrpMsg;
     }
 

@@ -169,6 +169,10 @@ class CustomRepliesDataTest {
 
     @Test
     fun `getTextToSendOrElse returns custom reply when AI not enabled`() {
+        val prefsInstance = PreferencesManager.getPreferencesInstance(context)
+        // Attribution is enabled by default on a fresh install; disable it to
+        // assert the custom reply text without the suffix.
+        prefsInstance.setAppendwatomagicAttribution(false)
         val instance = CustomRepliesData.getInstance(context)
         instance.set("My custom reply")
         val result = instance.getTextToSendOrElse()
