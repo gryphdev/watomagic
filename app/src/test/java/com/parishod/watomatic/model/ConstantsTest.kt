@@ -30,8 +30,22 @@ class ConstantsTest {
     }
 
     @Test
-    fun `SUPPORTED_APPS has four entries`() {
-        assertEquals(4, Constants.SUPPORTED_APPS.size)
+    fun `SUPPORTED_APPS contains LinkedIn`() {
+        val linkedIn = Constants.SUPPORTED_APPS.firstOrNull { it.packageName == "com.linkedin.android" }
+        assertNotNull(linkedIn)
+        assertTrue(linkedIn!!.isExperimental)
+    }
+
+    @Test
+    fun `SUPPORTED_APPS has five entries`() {
+        assertEquals(5, Constants.SUPPORTED_APPS.size)
+    }
+
+    @Test
+    fun `only LinkedIn is experimental`() {
+        val experimental = Constants.SUPPORTED_APPS.filter { it.isExperimental }
+        assertEquals(1, experimental.size)
+        assertEquals("com.linkedin.android", experimental.first().packageName)
     }
 
     @Test

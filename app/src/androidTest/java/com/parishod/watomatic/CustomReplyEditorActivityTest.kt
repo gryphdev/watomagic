@@ -71,9 +71,9 @@ class CustomReplyEditorActivityTest {
     }
 
     @Test
-    fun aiProviderCardIsDisplayed() {
+    fun otherAiProviderCardIsDisplayed() {
         val scenario = launchActivity()
-        onView(withId(R.id.ai_provider_card)).perform(scrollTo()).check(matches(isDisplayed()))
+        onView(withId(R.id.other_ai_provider_card)).perform(scrollTo()).check(matches(isDisplayed()))
         scenario.close()
     }
 

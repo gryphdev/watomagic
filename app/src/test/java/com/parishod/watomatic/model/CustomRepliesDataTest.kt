@@ -223,6 +223,8 @@ class CustomRepliesDataTest {
     fun `getTextToSendOrElse AI result does not equal custom reply text`() {
         val prefsInstance = PreferencesManager.getPreferencesInstance(context)
         prefsInstance.setOpenAIRepliesEnabled(true)
+        // The AI default message is only used when a BYOK API key is configured.
+        prefsInstance.saveOpenAIApiKey("sk-test-key")
         val instance = CustomRepliesData.getInstance(context)
         instance.set("My very specific custom reply 12345")
         val aiResult = instance.getTextToSendOrElse()
