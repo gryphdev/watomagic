@@ -95,6 +95,8 @@ public class NotificationService extends NotificationListenerService {
 
     private DbUtils dbUtils;
 
+    private final NotificationDeduplicator notificationDeduplicator = new NotificationDeduplicator();
+
     /**
      * Single-thread queue for the whole reply pipeline. It preserves notification
      * order, keeps DB access, attachment extraction and disk I/O off the main
@@ -125,6 +127,10 @@ public class NotificationService extends NotificationListenerService {
             getReplyExecutor().execute(() -> {
                 try {
                     if (canReply(sbn) && shouldReply(sbn)) {
+                        if (isDuplicateNotification(sbn)) {
+                            Log.d(TAG, "Skipping duplicate notification update");
+                            return;
+                        }
                         sendReply(sbn);
                     }
                 } catch (Exception e) {
@@ -182,6 +188,24 @@ public class NotificationService extends NotificationListenerService {
 
         //If we got here, all conditions to reply are met
         return true;
+    }
+
+    /**
+     * Detecta el repost de WhatsApp (mismo key + body, pocos segundos después) para no
+     * ejecutar dos veces el provider. Debe llamarse después de canReply/shouldReply, no antes.
+     */
+    private boolean isDuplicateNotification(StatusBarNotification sbn) {
+        String text = null;
+        android.app.Notification notification = sbn.getNotification();
+        if (notification != null && notification.extras != null) {
+            CharSequence body = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
+            text = (body != null) ? body.toString() : null;
+        }
+        String key = sbn.getKey();
+        if (key == null) {
+            key = sbn.getPackageName() + "|" + sbn.getId() + "|" + sbn.getTag();
+        }
+        return notificationDeduplicator.isDuplicate(key, text, sbn.getPostTime());
     }
 
     @Override
