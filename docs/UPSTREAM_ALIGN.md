@@ -47,3 +47,19 @@ JAVA_HOME=$HOME/toolchain/jdk ./gradlew :app:testDefaultDebugUnitTest \
 
 - Revisar restos cosméticos: `Constants.EnabledAppsDisplayType` y `ModelSelectAdapter` sin uso; `watomagic_subreddit_url` apuntando a `reddit.com/r/watomatic`; receiver duplicado comentado en el manifest.
 - `local.properties` con `sdk.dir` es local y está gitignored.
+
+## Sync con upstream (merge marcador)
+
+- Fecha: 2026-12-02
+- Tag de referencia: `upstream-sync-2026-12-02` → `e9a64164` (tip de `adeekshith/watomatic` main).
+- Se hizo `git merge -s ours upstream-sync-2026-12-02`: el commit de merge **no aporta contenido** (árbol idéntico al de `main`); solo registra a upstream como ancestro para que el fork figure "0 commits behind" en GitHub.
+
+### Consecuencias
+
+- Todos los commits de upstream hasta `e9a64164` quedan **considerados mergeados**, aunque su contenido no se haya aplicado.
+- Un futuro `git merge upstream/main` **no** volverá a ofrecer esos commits: para tomar una feature pendiente hay que hacer **cherry-pick explícito**.
+- La auditoría de lo no aplicado se hace contra el tag, no contra `upstream/main`:
+
+```bash
+git log --cherry-pick --right-only --no-merges main...upstream-sync-2026-12-02
+```
