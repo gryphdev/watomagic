@@ -34,11 +34,13 @@ class MessageTypeAdapter(
         holder.radioButton.isChecked = position == selectedPosition
 
         holder.itemView.setOnClickListener {
+            val pos = holder.adapterPosition
+            if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
             val previousSelected = selectedPosition
-            selectedPosition = position
+            selectedPosition = pos
             notifyItemChanged(previousSelected)
             notifyItemChanged(selectedPosition)
-            onSelect(position, true)
+            onSelect(pos, true)
         }
 
         holder.radioButton.setOnClickListener {
