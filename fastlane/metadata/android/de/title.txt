@@ -1,1 +1,1 @@
-watomagic - WhatsApp Automatischer Antwort-Bot
+Watomagic - WhatsApp Automatischer Antwort-Bot

@@ -3,7 +3,7 @@
     <item
         android:id="@+id/navigation_atomatic"
         android:icon="@drawable/ic_chat_circle_dots_filled"
-        android:title="Atomatic" />
+        android:title="Watomagic" />
     <item
         android:id="@+id/navigation_community"
         android:icon="@drawable/ic_users"
