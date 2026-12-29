@@ -256,19 +256,28 @@ class NotificationReplyDeciderTest {
     // ========== canSendReplyNow tests ==========
 
     @Test
-    fun `canSendReplyNow returns false within minimum cooldown`() {
+    fun `canSendReplyNow returns true within 5 seconds when delay is zero`() {
         whenever(prefs.getAutoReplyDelay()).thenReturn(0L)
-        // Last replied 5 seconds ago (within 10s min delay)
+        // Ya no hay piso artificial de 10 s: un mensaje distinto seguido debe pasar.
         whenever(dbUtils.getLastRepliedTime(eq("com.whatsapp"), eq("John")))
             .thenReturn(System.currentTimeMillis() - 5000)
         val sbn = buildMockSbn()
-        assertFalse(decider.canSendReplyNow(sbn))
+        assertTrue(decider.canSendReplyNow(sbn))
+    }
+
+    @Test
+    fun `canSendReplyNow allows consecutive distinct messages when delay is zero`() {
+        whenever(prefs.getAutoReplyDelay()).thenReturn(0L)
+        whenever(dbUtils.getLastRepliedTime(eq("com.whatsapp"), eq("John")))
+            .thenReturn(System.currentTimeMillis() - 100)
+        val sbn = buildMockSbn(text = "segundo mensaje")
+        assertTrue(decider.canSendReplyNow(sbn))
     }
 
     @Test
     fun `canSendReplyNow returns true after cooldown elapsed`() {
         whenever(prefs.getAutoReplyDelay()).thenReturn(0L)
-        // Last replied 15 seconds ago (beyond 10s min delay)
+        // Last replied 15 seconds ago; con delay 0 el filtro ya no descarta.
         whenever(dbUtils.getLastRepliedTime(eq("com.whatsapp"), eq("John")))
             .thenReturn(System.currentTimeMillis() - 15000)
         val sbn = buildMockSbn()

@@ -20,5 +20,12 @@ public interface ReplyProvider {
         void onSuccess(@NonNull String reply);
 
         void onFailure(@NonNull String error);
+
+        /**
+         * El provider decidió no responder (p. ej. KEEP/DISMISS/SNOOZE o REPLY vacío).
+         * A diferencia de onFailure, no es una falla real y no debe disparar fallback.
+         */
+        default void onSkip() {
+        }
     }
 }

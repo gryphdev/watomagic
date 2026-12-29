@@ -1,6 +1,6 @@
 # Arquitectura del sistema BotJS
 
-**Última actualización:** 2026-12-02
+**Última actualización:** 2026-12-29
 
 **Motor:** Mozilla Rhino 1.7.15 (ES5 + ES6 parcial, sin `async/await`)
 
@@ -20,8 +20,8 @@ ReplyProviderFactory
 ```
 
 - Cada provider implementa `ReplyProvider.generateReply`.
-- `BotJsReplyProvider` serializa `NotificationData`, ejecuta el bot y traduce `BotResponse`.
-- En chats directos, si BotJS falla se usa la respuesta estática configurada; en grupos no hay fallback (silencio salvo un `REPLY` explícito).
+- `BotJsReplyProvider` serializa `NotificationData` a JSON, ejecuta el bot (serializando por chat con `KeyedSerialExecutor` sobre un pool acotado de 4 hilos) y traduce `BotResponse`; `KEEP`, `DISMISS`, `SNOOZE` y `REPLY` sin texto hacen skip sin fallback.
+- En chats directos, las fallas reales de BotJS (timeout, excepción, rate limit, acción desconocida, JSON inválido) usan el fallback seguro configurado (o `bot_fallback_message` si está vacío o es el mensaje legado "Uhm"/"algo fall"); los skip no responden. En grupos no hay fallback: los skip y las fallas quedan en silencio salvo un `REPLY` explícito con texto.
 
 ## 2. Módulos principales
 
@@ -44,11 +44,11 @@ ReplyProviderFactory
 ### Respuesta a notificación
 
 1. `NotificationService` recibe `StatusBarNotification`.
-2. Se construye `NotificationData` (incluye adjuntos si está habilitado).
+2. Se construye `NotificationData`: el cuerpo completo se extrae con `NotificationUtils.getNotificationBody` (`EXTRA_BIG_TEXT` → último mensaje de MessagingStyle/`EXTRA_MESSAGES` → `EXTRA_TEXT`, preservando saltos de línea) y se incluyen adjuntos si está habilitado; el mismo cuerpo se usa para dedupe y decider.
 3. `ReplyProviderFactory` elige provider según preferencias.
-4. `decideReplyAction` resuelve por chat: `SEND` en directos; en grupos `OBSERVE` (Direct Messages Only), `REPLY` (All Messages, solo `REPLY` explícito) o `DROP` (provider no-BotJS sin toggle).
-5. `BotJsReplyProvider` valida y ejecuta `active-bot.js` (timeout 5 s).
-6. `sendActualReply()` envía texto; el fallback a la respuesta estática aplica solo a chats directos.
+4. `decideReplyAction` resuelve por chat: `SEND` en directos; en grupos `OBSERVE` (Direct Messages Only), `REPLY` (All Messages, solo `REPLY` explícito) o `DROP` (provider no-BotJS sin toggle). El cooldown usa solo `autoReplyDelay` del usuario (sin piso artificial de 10 s); `NotificationDeduplicator` filtra reposts idénticos (misma key y cuerpo en 10 s).
+5. `BotJsReplyProvider` encola por chat, valida y ejecuta `active-bot.js` (timeout 20 s).
+6. `sendActualReply()` envía texto (preserva multilínea y trunca de forma segura a 2000 caracteres); en chats directos las fallas reales usan el fallback seguro y los skip (`KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto) no responden; en grupos no hay fallback.
 
 ### Descarga y auto-update
 
@@ -66,7 +66,7 @@ ReplyProviderFactory
 
 ## 4. Seguridad
 
-- Timeout: 5 s duros por ejecución; el observador de instrucciones corta a los ~4,5 s y también aborta bucles bloqueantes.
+- Timeout: 20 s duros por ejecución; el observador de instrucciones corta a los ~19,5 s y también aborta bucles bloqueantes.
 - Tamaño máximo del script: 100 KB.
 - Rate limit: 100 ejecuciones/min en chats directos y 30/min en grupos (presupuestos separados), 3 min entre descargas de bots distintos.
 - HTTP del bot: solo HTTPS a hosts públicos, 3 redirects revalidados, respuesta máxima 1 MB; timeouts de conexión 10 s, lectura 30 s, escritura 15 s.

@@ -11,6 +11,7 @@ import androidx.annotation.VisibleForTesting;
 import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 import com.parishod.watomagic.model.preferences.PreferencesManager;
+import com.parishod.watomagic.model.utils.NotificationUtils;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,7 +46,7 @@ import java.util.Map;
 public class BotJsEngine {
 
     private static final String TAG = "BotJsEngine";
-    private static final int EXECUTION_TIMEOUT_MS = 5_000;
+    private static final int EXECUTION_TIMEOUT_MS = 20_000;
     /** Margen para que el observador corte antes del timeout duro del executor. */
     private static final long INSTRUCTION_DEADLINE_MS = EXECUTION_TIMEOUT_MS - 500L;
     private static final int INSTRUCTION_OBSERVER_THRESHOLD = 1_000;
@@ -834,8 +835,7 @@ public class BotJsEngine {
                     || notification.getNotification().extras == null) {
                 return "";
             }
-            return safeString(notification.getNotification().extras
-                    .getCharSequence("android.text"));
+            return safeString(NotificationUtils.getNotificationBody(notification));
         }
 
         @NonNull

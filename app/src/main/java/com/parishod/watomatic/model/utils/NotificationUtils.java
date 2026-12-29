@@ -1,11 +1,13 @@
 package com.parishod.watomagic.model.utils;
 
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Parcelable;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
@@ -127,6 +129,74 @@ public class NotificationUtils {
 
     public static String getTitleRaw(StatusBarNotification sbn) {
         return sbn.getNotification().extras.getString("android.title");
+    }
+
+    /**
+     * Extrae el cuerpo completo de una notificación, preservando saltos de línea.
+     * Orden: EXTRA_BIG_TEXT; último mensaje no vacío de MessagingStyle/EXTRA_MESSAGES;
+     * fallback a EXTRA_TEXT.
+     */
+    public static String getNotificationBody(StatusBarNotification sbn) {
+        if (sbn == null) {
+            return null;
+        }
+        return getNotificationBody(sbn.getNotification());
+    }
+
+    public static String getNotificationBody(Notification notification) {
+        if (notification == null || notification.extras == null) {
+            return null;
+        }
+        Bundle extras = notification.extras;
+
+        CharSequence bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (!isBlank(bigText)) {
+            return bigText.toString();
+        }
+
+        String messagingText = extractLastMessagingText(notification, extras);
+        if (!isBlank(messagingText)) {
+            return messagingText;
+        }
+
+        CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+        return !isBlank(text) ? text.toString() : null;
+    }
+
+    private static String extractLastMessagingText(Notification notification, Bundle extras) {
+        try {
+            NotificationCompat.MessagingStyle style =
+                    NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
+            if (style != null && style.getMessages() != null) {
+                List<NotificationCompat.MessagingStyle.Message> messages = style.getMessages();
+                for (int i = messages.size() - 1; i >= 0; i--) {
+                    NotificationCompat.MessagingStyle.Message message = messages.get(i);
+                    if (message != null && !isBlank(message.getText())) {
+                        return message.getText().toString();
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Si el estilo no se puede reconstruir, se intenta leer EXTRA_MESSAGES directo.
+        }
+
+        Parcelable[] rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (rawMessages != null) {
+            for (int i = rawMessages.length - 1; i >= 0; i--) {
+                Parcelable raw = rawMessages[i];
+                if (raw instanceof Bundle) {
+                    CharSequence text = ((Bundle) raw).getCharSequence("text");
+                    if (!isBlank(text)) {
+                        return text.toString();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isBlank(CharSequence value) {
+        return value == null || value.toString().trim().isEmpty();
     }
 
     private static final String CHANNEL_ID = "nls_health_channel";

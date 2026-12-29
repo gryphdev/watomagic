@@ -114,7 +114,7 @@ private void sendReply(StatusBarNotification sbn) {
     // Extract notification data
     // Select provider (Factory Pattern)
     // Execute with callback
-    // Send reply or fallback
+    // Send reply, skip, or fallback
 }
 ```
 
@@ -129,13 +129,14 @@ com.parishod.watomagic/          # ALL new BotJS code (isolated from upstream)
 │   ├── ReplyProviderFactory.java # Selector (✅ integrated BotJsReplyProvider)
 │   ├── StaticReplyProvider.java  # Watomatic static replies (extracted)
 │   ├── OpenAIReplyProvider.java  # Watomatic OpenAI (extracted)
-│   ├── BotJsReplyProvider.java  # ✅ NEW: Bot execution provider (147 lines)
+│   ├── BotJsReplyProvider.java  # ✅ NEW: Bot execution provider (per-chat serialized)
+│   ├── KeyedSerialExecutor.java  # Per-chat ordering over a 4-thread pool
 │   └── model/NotificationData.java
 ├── botjs/                       # Rhino runtime + management
 │   ├── BotJsEngine.java         # JavaScript executor
 │   ├── BotAndroidAPI.java       # APIs exposed to bots
 │   ├── BotValidator.java        # Security validation
-│   ├── TimeoutExecutor.java     # 5s timeout enforcement
+│   ├── TimeoutExecutor.java     # 20s timeout enforcement (19.5s instruction deadline)
 │   ├── RateLimiter.java         # 100 exec/min limit
 │   ├── BotRepository.java       # ✅ NEW: Download/update system (268 lines)
 │   ├── AttachmentPolicy.java    # ✅ NEW: MIME/limits/filename/Base64 policy
@@ -193,7 +194,7 @@ function processNotification(notification) {
 
     var data = JSON.parse(response);
 
-    // Return action: REPLY, DISMISS, KEEP, or SNOOZE
+    // Return action: REPLY, DISMISS, KEEP, or SNOOZE (skip = no reply, no fallback)
     return {
         action: 'REPLY',
         replyText: data.suggestedReply
@@ -202,6 +203,8 @@ function processNotification(notification) {
 ```
 
 **Important**: Rhino supports ES5 fully, ES6 partially. No `async/await` support - all operations are synchronous.
+
+**Action semantics**: `notification.body` is extracted from `EXTRA_BIG_TEXT` → last MessagingStyle/`EXTRA_MESSAGES` message → `EXTRA_TEXT`, preserving line breaks. `REPLY` with non-blank `replyText` sends text (line breaks preserved, safely truncated to 2000 chars with `…`; empty text is not sent). `KEEP`, `DISMISS`, `SNOOZE`, and `REPLY` without usable text (missing/`null`/empty/blank) are skips: no response and no fallback. Real failures (timeout, exception, rate limit, unknown action, invalid JSON) use the safe fallback in direct chats and stay silent in groups.
 
 ### Bot APIs (Android object)
 - `Android.log(level, message)` - Logging to Logcat
@@ -219,7 +222,7 @@ Attachment limits: image 5 MB, document 20 MB, audio 16 MB, Base64 8 MB default 
 All APIs are exposed via Rhino's `FunctionObject` and custom `ScriptableObject` for seamless Java↔JS interoperability. Each method is explicitly wrapped to ensure proper function exposure in JavaScript. JSON-returning helpers return **strings** (call `JSON.parse`).
 
 ### Bot Security
-- **Timeout**: 5 s hard limit; the Rhino instruction observer aborts at ~4.5 s
+- **Timeout**: 20 s hard limit; the Rhino instruction observer aborts at ~19.5 s
 - **Size limit**: 100 KB max
 - **Sandbox**: no Java classes (`ClassShutter` denies everything; no `Packages`/`java`/`javax`/`getClass`/`importPackage`), no `eval()`, no dangerous patterns
 - **No direct filesystem for the bot**: the app reads attachments and WhatsApp SAF media itself and exposes them only through the attachment APIs above
@@ -270,7 +273,7 @@ Focus on essentials (avoid over-engineering optional features):
 2. **Isolate in watomagic package**: Keep separation clean
 3. **Follow KISS**: Simplest solution that works
 4. **Document visually**: Code should be self-explanatory
-5. **Test fallback**: What happens if bot fails? (Answer: use static reply)
+5. **Test fallback**: What happens if bot fails? (Answer: real failures use the safe fallback in direct chats and stay silent in groups; skips never fall back)
 
 ### Code Style Principles
 
@@ -278,7 +281,7 @@ Focus on essentials (avoid over-engineering optional features):
 ```java
 // Clear, self-documenting code
 public class BotJsEngine {
-    private static final int TIMEOUT_MS = 5000;
+    private static final int TIMEOUT_MS = 20000;
 
     public String executeBot(String jsCode, String notificationJson) {
         // Execute with timeout, return response JSON
@@ -360,9 +363,9 @@ All core features have been implemented and migrated to Rhino as of 2026-12-02:
 - **Read attachments** (image, PDF/TXT, audio) from notifications and WhatsApp SAF placeholders, with per-type limits and streaming multipart upload
 - **Auto-update** bots every 6 hours (configurable)
 - **GUI configuration** - Enable/disable, set URL, view bot info, test execution
-- **Secure sandbox** - 5s timeout, size limits, HTTPS-only, rate limiting (100 exec/min, 3 min between downloads)
+- **Secure sandbox** - 20s timeout (19.5s instruction deadline), size limits, HTTPS-only, rate limiting (100 exec/min, 3 min between downloads)
 - **Persistent storage** - Bot metadata (URL, hash, timestamp)
-- **Fallback system** - If bot fails, falls back to static/OpenAI replies
+- **Fallback system** - Real failures use the safe fallback (configured static reply or `bot_fallback_message`) in direct chats and stay silent in groups; `KEEP`/`DISMISS`/`SNOOZE`/blank `REPLY` skip without fallback
 
 ### Next Steps (Optional Enhancements)
 

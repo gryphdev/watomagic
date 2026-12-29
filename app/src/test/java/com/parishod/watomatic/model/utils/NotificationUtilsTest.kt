@@ -486,4 +486,46 @@ class NotificationUtilsTest {
 
         assertTrue(NotificationUtils.isNewNotification(mockSbn))
     }
+
+    // --- getNotificationBody ---
+
+    @Test
+    fun `getNotificationBody prefers BIG_TEXT over text and preserves newlines`() {
+        val extras = Bundle()
+        extras.putCharSequence(Notification.EXTRA_TEXT, "texto corto")
+        extras.putCharSequence(Notification.EXTRA_BIG_TEXT, "linea 1\nlinea 2\nlinea 3")
+
+        val notification = Notification()
+        notification.extras = extras
+        whenever(mockSbn.notification).thenReturn(notification)
+
+        assertEquals("linea 1\nlinea 2\nlinea 3", NotificationUtils.getNotificationBody(mockSbn))
+    }
+
+    @Test
+    fun `getNotificationBody reads last MessagingStyle message preserving newlines`() {
+        val style = NotificationCompat.MessagingStyle("Yo")
+            .addMessage("primer mensaje", 1_000L, "Juan")
+            .addMessage("segundo mensaje\ncon detalle", 2_000L, "Juan")
+        val notification = NotificationCompat.Builder(context, "test_channel")
+            .setStyle(style)
+            .build()
+        notification.extras.putCharSequence(Notification.EXTRA_TEXT, "resumen")
+
+        whenever(mockSbn.notification).thenReturn(notification)
+
+        assertEquals("segundo mensaje\ncon detalle", NotificationUtils.getNotificationBody(mockSbn))
+    }
+
+    @Test
+    fun `getNotificationBody falls back to EXTRA_TEXT when no big text or messages`() {
+        val extras = Bundle()
+        extras.putCharSequence(Notification.EXTRA_TEXT, "texto simple\nsegunda linea")
+
+        val notification = Notification()
+        notification.extras = extras
+        whenever(mockSbn.notification).thenReturn(notification)
+
+        assertEquals("texto simple\nsegunda linea", NotificationUtils.getNotificationBody(mockSbn))
+    }
 }

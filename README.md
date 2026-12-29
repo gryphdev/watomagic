@@ -36,8 +36,8 @@ Sistema de bots JavaScript descargables que permite personalizar completamente l
 - ✅ **GUI completa** - Pantalla Material 3 para configurar, probar y gestionar bots
 - ✅ **Auto-updates** - WorkManager verificando nuevas versiones cada 6 horas
 - ✅ **Adjuntos multi-tipo** - imágenes (5 MB), PDF/TXT (20 MB) y audio (16 MB) desde notificaciones, subida multipart y lectura de la carpeta de WhatsApp vía SAF para placeholders
-- ✅ **Seguridad robusta** - Timeout 5s, rate limiting (100 ejecuciones/min en chats directos y 30/min en grupos, 3 min entre descargas), validación de patrones peligrosos
-- ✅ **Fallback automático** - En chats directos, si el bot falla usa respuesta estática/OpenAI; en grupos nunca hay fallback
+- ✅ **Seguridad robusta** - Timeout 20s, rate limiting (100 ejecuciones/min en chats directos y 30/min en grupos, 3 min entre descargas), validación de patrones peligrosos
+- ✅ **Fallback automático** - En chats directos, solo las fallas reales del bot usan el fallback seguro (respuesta estática configurada o `bot_fallback_message`); `KEEP`, `DISMISS`, `SNOOZE` y `REPLY` sin texto no responden ni caen al fallback. En grupos nunca hay fallback: las fallas quedan en silencio
 
 ### Cómo usar:
 

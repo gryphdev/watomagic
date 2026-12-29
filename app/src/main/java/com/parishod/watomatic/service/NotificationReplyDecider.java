@@ -17,8 +17,10 @@ import static java.lang.Math.max;
  */
 public class NotificationReplyDecider {
 
-    // Do not reply to consecutive notifications from same person/group within this window
-    private static final int MIN_DELAY_BETWEEN_REPLIES_MS = 10 * 1000;
+    // Sin piso artificial: los mensajes seguidos de un mismo contacto deben pasar;
+    // el respeto al cooldown configurado por el usuario queda en getAutoReplyDelay().
+    // Los reposts idénticos ya se filtran en NotificationDeduplicator.
+    private static final int MIN_DELAY_BETWEEN_REPLIES_MS = 0;
 
     private final PreferencesManager preferencesManager;
     private final DbUtils dbUtils;
@@ -95,8 +97,7 @@ public class NotificationReplyDecider {
             return true;
         }
         String rawTitle = NotificationUtils.getTitleRaw(sbn);
-        CharSequence rawTextChars = sbn.getNotification().extras.getCharSequence("android.text");
-        String rawText = (rawTextChars != null) ? rawTextChars.toString() : null;
+        String rawText = NotificationUtils.getNotificationBody(sbn);
         // Detect possible group media message by checking for colon and a media placeholder
         // (image, document, audio or video).
         boolean isPossiblyAnImageGrpMsg = ((rawTitle != null) && (": ".contains(rawTitle) || "@ ".contains(rawTitle)))

@@ -66,8 +66,8 @@ function processNotification(notification) {
 - **Rate limiting**: almacenar marca temporal en `Android.storage*`.
 - **Lists dinámicas**: usar `storageKeys()` para enumerar claves por app.
 - **HTTP síncrono**: `Android.httpRequest({ url, method, headers, body })` bloquea hasta recibir respuesta. Timeouts reales: conexión 10 s, lectura 30 s, escritura 15 s; la respuesta se limita a 1 MB y solo se permiten `https://` a hosts públicos (máx. 3 redirects revalidados). Siempre devuelve texto; parsearlo con `JSON.parse`.
-- **Fallback**: en caso de error lanzar `throw new Error('motivo')`; en chats directos Watomagic retornará al mensaje estático, mientras que en grupos el error queda en silencio.
-- **Grupos**: `notification.isGroup` distingue chats grupales; en grupos solo un `REPLY` con texto no vacío responde.
+- **Skip vs. fallo**: `KEEP`, `DISMISS`, `SNOOZE` y `REPLY` sin `replyText` (ausente, `null`, vacío o solo espacios) no responden ni disparan fallback, en chats directos ni en grupos. Un fallo real (excepción lanzada con `throw new Error('motivo')`, timeout, rate limit, acción desconocida o JSON inválido) usa en chats directos el fallback seguro (respuesta estática configurada o `bot_fallback_message` si está vacía o es el mensaje legado "Uhm"/"algo fall"); en grupos queda en silencio.
+- **Grupos**: `notification.isGroup` distingue chats grupales; en grupos solo un `REPLY` con texto no vacío responde; el resto de acciones, `REPLY` vacío y fallos quedan en silencio.
 - **ES5 syntax**: Usar `var` en lugar de `const`/`let`, concatenación con `+` en lugar de template literals, `function` en lugar de arrow functions.
 
 ## 7. Testing local
@@ -94,7 +94,7 @@ function processNotification(notification) {
 - [ ] **Compatible con ES5**: Sin `async/await`, sin `const`/`let` modernos, sin template literals, sin arrow functions.
 - [ ] Sin uso de `eval`, `Function`, `import()` dinámico ni `XMLHttpRequest`.
 - [ ] Manejo de errores con try/catch en llamadas HTTP síncronas.
-- [ ] Respeta el timeout de 5 s (evitar bucles intensivos).
+- [ ] Respeta el timeout de 20 s (el observador de instrucciones corta a ~19,5 s; evitar bucles intensivos).
 - [ ] Se documentó propósito y versión al inicio del archivo:
   ```javascript
   /**

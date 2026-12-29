@@ -10,7 +10,7 @@ Descargar y administrar bots JavaScript que automaticen respuestas a notificacio
 
 - Android 8.0+ con permisos de notificación y respuesta desde notificaciones.
 - Scripts alojados solo en **HTTPS** (máx. **100 KB**).
-- Timeout de ejecución: **5 segundos**.
+- Timeout de ejecución: **20 segundos**.
 - Motor: Mozilla Rhino (ES5, sin `async/await`).
 
 ## Configuración
@@ -71,16 +71,20 @@ Si cambiás de cuenta, de teléfono o movés la carpeta, usá **Re-vincular** y 
 
 ## Comportamiento
 
-Con BotJS activo, `BotJsReplyProvider` procesa cada notificación:
+Con BotJS activo, `BotJsReplyProvider` procesa cada notificación (serializando por chat para mantener el orden):
 
-- `REPLY` → envía texto personalizado
-- `DISMISS` → descarta sin responder
-- `KEEP` → usa respuesta estática/OpenAI (solo en chats directos; en grupos no responde)
-- `SNOOZE` → pospone (si la app lo permite)
+- `REPLY` → envía texto personalizado (si `replyText` está ausente, vacío o solo tiene espacios, no responde ni usa fallback)
+- `DISMISS` → descarta sin responder ni usar fallback
+- `KEEP` → no responde ni usa fallback
+- `SNOOZE` → no responde ni usa fallback
 
-Si el bot falla (error, timeout, rate limit), en un **chat directo** Watomagic usa el mensaje de respaldo. En **grupos** no hay respaldo: `KEEP`, `DISMISS`, `SNOOZE`, una acción desconocida o un fallo quedan en silencio.
+Las respuestas conservan saltos de línea; si superan **2000 caracteres** se truncan de forma segura y terminan con `…`; un texto vacío no se envía.
 
-**Grupos:** con **Direct Messages Only** el grupo se observa (el script corre y se registra, pero nunca se responde); con **All Messages** el grupo responde solo si el bot devuelve `REPLY` con texto no vacío. Una respuesta vacía tampoco se envía.
+Si el bot falla de verdad (timeout, excepción, rate limit, acción desconocida o JSON inválido), en un **chat directo** Watomagic usa el fallback seguro: la respuesta estática configurada o, si está vacía o es el mensaje legado "Uhm"/"algo fall", el mensaje amigable `bot_fallback_message`. En **grupos** no hay respaldo: los skip (`KEEP`, `DISMISS`, `SNOOZE`, `REPLY` vacío) y las fallas quedan en silencio.
+
+El cooldown entre respuestas usa solo la demora configurada (`autoReplyDelay`), sin un piso artificial de 10 s; los reposts idénticos (misma key y cuerpo en 10 s) se filtran automáticamente.
+
+**Grupos:** con **Direct Messages Only** el grupo se observa (el script corre y se registra, pero nunca se responde); con **All Messages** el grupo responde solo si el bot devuelve `REPLY` con texto no vacío. `KEEP`, `DISMISS`, `SNOOZE`, un `REPLY` vacío, una acción desconocida o un fallo quedan en silencio y no usan fallback.
 
 ## Resolución de problemas
 

@@ -6,6 +6,7 @@
     <string name="service_name">watomagic: Acceso a mensajes</string>
     <string name="mainAutoReplyTextPlaceholder">(Respuesta personalizada)</string>
     <string name="auto_reply_default_message">Respuesta automática\n⚠️ Usuario no disponible</string>
+    <string name="bot_fallback_message">Perdón, no llegué a responder bien. ¿Me escribís de nuevo en unos segundos?</string>
     <string name="mainAutoReplyLabel">Texto de respuesta automática</string>
     <string name="mainAutoReplySwitchOffLabel">Respuesta automática INACTIVA</string>
     <string name="mainAutoReplySwitchOnLabel">Respuesta automática ACTIVA</string>

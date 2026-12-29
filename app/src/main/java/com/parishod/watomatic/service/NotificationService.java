@@ -12,7 +12,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.text.TextUtils;
 import android.util.Log;
 import android.widget.Toast;
 // import Constants.kt
@@ -35,6 +34,7 @@ import com.parishod.watomagic.replyproviders.ReplyProviderFactory;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 
 
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -65,8 +65,9 @@ public class NotificationService extends NotificationListenerService {
     }
 
     /**
-     * Callback de grupo: envía solo la respuesta explícita del provider. Un fallo (KEEP, DISMISS,
-     * SNOOZE, rate limit, timeout) queda en silencio, nunca cae al mensaje default.
+     * Callback de grupo: envía solo la respuesta explícita del provider. Un skip o un
+     * fallo (rate limit, timeout, acción inválida) queda en silencio, nunca cae al
+     * mensaje default.
      */
     static ReplyProvider.ReplyCallback groupReplyCallback(Consumer<String> sendReply) {
         return new ReplyProvider.ReplyCallback() {
@@ -83,6 +84,37 @@ public class NotificationService extends NotificationListenerService {
             public void onFailure(@NonNull String error) {
                 Log.d(TAG, "Grupo sin respuesta explícita: " + error);
             }
+
+            @Override
+            public void onSkip() {
+                Log.d(TAG, "Grupo sin respuesta explícita: skip");
+            }
+        };
+    }
+
+    /**
+     * Callback de chat directo: onSuccess envía la respuesta del provider; onSkip no
+     * envía nada (KEEP/DISMISS/SNOOZE/REPLY vacío no son fallas); onFailure envía el
+     * fallback seguro configurado/resuelto.
+     */
+    static ReplyProvider.ReplyCallback directReplyCallback(Consumer<String> sendReply,
+                                                           Consumer<String> sendFallback) {
+        return new ReplyProvider.ReplyCallback() {
+            @Override
+            public void onSuccess(@NonNull String reply) {
+                sendReply.accept(reply);
+            }
+
+            @Override
+            public void onFailure(@NonNull String error) {
+                Log.e(TAG, "Reply generation failed: " + error);
+                sendFallback.accept(error);
+            }
+
+            @Override
+            public void onSkip() {
+                Log.d(TAG, "Direct reply skipped; no fallback sent");
+            }
         };
     }
 
@@ -95,6 +127,11 @@ public class NotificationService extends NotificationListenerService {
         @Override
         public void onFailure(@NonNull String error) {
             Log.d(TAG, "Grupo observado sin respuesta: " + error);
+        }
+
+        @Override
+        public void onSkip() {
+            Log.d(TAG, "Grupo observado sin respuesta: skip");
         }
     };
 
@@ -179,12 +216,7 @@ public class NotificationService extends NotificationListenerService {
      * ejecutar dos veces el provider. Debe llamarse después de canReply/shouldReply, no antes.
      */
     private boolean isDuplicateNotification(StatusBarNotification sbn) {
-        String text = null;
-        android.app.Notification notification = sbn.getNotification();
-        if (notification != null && notification.extras != null) {
-            CharSequence body = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
-            text = (body != null) ? body.toString() : null;
-        }
+        String text = NotificationUtils.getNotificationBody(sbn);
         String key = sbn.getKey();
         if (key == null) {
             key = sbn.getPackageName() + "|" + sbn.getId() + "|" + sbn.getTag();
@@ -205,6 +237,11 @@ public class NotificationService extends NotificationListenerService {
 
     private void sendActualReply(StatusBarNotification sbn, NotificationWear notificationWear, String replyText) {
         // customRepliesData = CustomRepliesData.getInstance(this); // Initialize if other methods from it are needed beyond replyText
+        String replyToSend = sanitizeReplyText(replyText);
+        if (replyToSend == null) {
+            Log.w(TAG, "Reply text is empty after sanitization; skipping send");
+            return;
+        }
 
         RemoteInput finalRemoteIn = null;
         Intent localIntent = new Intent();
@@ -213,7 +250,7 @@ public class NotificationService extends NotificationListenerService {
         for (RemoteInput remoteIn : notificationWear.getRemoteInputs()) {
             if(remoteIn.getAllowFreeFormInput()) {
                 finalRemoteIn = remoteIn;
-                localBundle.putCharSequence(finalRemoteIn.getResultKey(), replyText);
+                localBundle.putCharSequence(finalRemoteIn.getResultKey(), replyToSend);
                 break;
             }
         }
@@ -246,8 +283,12 @@ public class NotificationService extends NotificationListenerService {
                 }*/
 
                 notificationWear.getPendingIntent().send(this, 0, localIntent);
+                Log.i(TAG, "Reply sent: " + replyToSend);
                 if (PreferencesManager.getPreferencesInstance(this).isShowNotificationEnabled()) {
-                    NotificationHelper.getInstance(getApplicationContext()).sendNotification(sbn.getNotification().extras.getString("android.title"), sbn.getNotification().extras.getString("android.text"), sbn.getPackageName());
+                    NotificationHelper.getInstance(getApplicationContext()).sendNotification(
+                            sbn.getNotification().extras.getString("android.title"),
+                            NotificationUtils.getNotificationBody(sbn),
+                            sbn.getPackageName());
                 }
                 cancelNotification(sbn.getKey());
                 if (canPurgeMessages()) {
@@ -280,10 +321,15 @@ public class NotificationService extends NotificationListenerService {
         if (configuredFallback != null && !configuredFallback.trim().isEmpty()) {
             replyText = configuredFallback;
         }
-        final String fallbackReplyText = replyText;
+        String safeDefaultFallback;
+        try {
+            safeDefaultFallback = getString(R.string.bot_fallback_message);
+        } catch (Resources.NotFoundException e) {
+            safeDefaultFallback = DEFAULT_SAFE_FALLBACK;
+        }
+        final String fallbackReplyText = safeFallbackMessage(replyText, safeDefaultFallback);
         final boolean isGroup = isGroup(sbn);
-        CharSequence incomingMessageChars = sbn.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
-        String incomingMessage = (incomingMessageChars != null) ? incomingMessageChars.toString() : null;
+        String incomingMessage = NotificationUtils.getNotificationBody(sbn);
 
         // Extract attachments if bot is enabled and attachment access is allowed
         java.util.List<com.parishod.watomagic.replyproviders.model.AttachmentInfo> attachments = 
@@ -332,18 +378,54 @@ public class NotificationService extends NotificationListenerService {
             return;
         }
 
-        provider.generateReply(this, notificationData, new ReplyProvider.ReplyCallback() {
-            @Override
-            public void onSuccess(@NonNull String reply) {
-                sendActualReply(sbn, notificationWear, reply);
-            }
+        provider.generateReply(this, notificationData,
+                directReplyCallback(
+                        reply -> sendActualReply(sbn, notificationWear, reply),
+                        error -> sendActualReply(sbn, notificationWear, fallbackReplyText)));
+    }
 
-            @Override
-            public void onFailure(@NonNull String error) {
-                Log.e(TAG, "Reply generation failed: " + error);
-                sendActualReply(sbn, notificationWear, fallbackReplyText);
+    static final int MAX_REPLY_LENGTH = 2000;
+    private static final String TRUNCATION_SUFFIX = "…";
+    private static final String DEFAULT_SAFE_FALLBACK =
+            "Perdón, no llegué a responder bien. ¿Me escribís de nuevo en unos segundos?";
+
+    /**
+     * Resuelve el fallback de chat directo: si quedó vacío o es el mensaje legado
+     * ("Uhm..." / "algo falló"), lo reemplaza por un texto amigable y seguro.
+     */
+    static String safeFallbackMessage(String resolvedFallback, String safeDefault) {
+        if (resolvedFallback == null
+                || resolvedFallback.trim().isEmpty()
+                || isLegacyFallback(resolvedFallback)) {
+            if (safeDefault != null && !safeDefault.trim().isEmpty()) {
+                return safeDefault;
             }
-        });
+            return DEFAULT_SAFE_FALLBACK;
+        }
+        return resolvedFallback;
+    }
+
+    private static boolean isLegacyFallback(String text) {
+        String normalized = text.toLowerCase(Locale.ROOT);
+        return normalized.contains("uhm") || normalized.contains("algo fall");
+    }
+
+    /**
+     * Preserva multilínea y trunca de forma segura hasta {@link #MAX_REPLY_LENGTH}
+     * sin partir pares surrogate. Devuelve null si el texto queda vacío.
+     */
+    static String sanitizeReplyText(String replyText) {
+        if (replyText == null || replyText.trim().isEmpty()) {
+            return null;
+        }
+        if (replyText.length() <= MAX_REPLY_LENGTH) {
+            return replyText;
+        }
+        int limit = MAX_REPLY_LENGTH - TRUNCATION_SUFFIX.length();
+        if (limit > 0 && Character.isHighSurrogate(replyText.charAt(limit - 1))) {
+            limit--;
+        }
+        return replyText.substring(0, limit) + TRUNCATION_SUFFIX;
     }
 
     private boolean canPurgeMessages() {

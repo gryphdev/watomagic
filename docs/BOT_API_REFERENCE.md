@@ -1,8 +1,9 @@
 # BotJS API Reference
 
-**Versión del documento:** 0.7 (2026-12-02)
+**Versión del documento:** 0.8 (2026-12-29)
 **JavaScript Engine:** Mozilla Rhino 1.7.15 (ES5 + ES6 parcial, sin `async/await`)
 **Estado:** ✅ Implementado y funcional
+**Cambios en v0.8:** timeout de 20 s, serialización por chat (pool de 4 hilos), skip sin fallback para `KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto, cuerpo con saltos de línea y truncado seguro a 2000 caracteres
 **Cambios en v0.7:** límites reales por tipo, contrato HTTP síncrono, sandbox y timeout del motor, `kind` sin `VIDEO`/`OTHER`, `source` solo `notification`
 **Cambios en v0.6:** adjuntos multi-tipo (imagen, PDF, TXT, audio), metadata ampliada, multipart nativo y media SAF por tipo
 **Cambios en v0.5:** APIs de adjuntos y WhatsApp SAF; respuestas solo texto (sin envío de imágenes)
@@ -19,7 +20,7 @@
 | `id` | `number` | Identificador incremental de la notificación. |
 | `appPackage` | `string` | Nombre de paquete Android (`com.whatsapp`, etc.). |
 | `title` | `string` | Título mostrado en la notificación. |
-| `body` | `string` | Texto completo del mensaje. |
+| `body` | `string` | Texto completo del mensaje, extraído en orden `EXTRA_BIG_TEXT` → último mensaje de MessagingStyle/`EXTRA_MESSAGES` → `EXTRA_TEXT`, preservando saltos de línea. |
 | `timestamp` | `number` | Epoch en milisegundos. |
 | `isGroup` | `boolean` | `true` si la notificación pertenece a un chat grupal. |
 | `isMediaPlaceholder` | `boolean` | `true` si el cuerpo es placeholder de media (ej. "📷 Foto"). |
@@ -47,10 +48,10 @@
 | `snoozeMinutes` | `number` | Solo para `SNOOZE` | Minutos que la notificación debe posponerse. |
 | `reason` | `string` | No | Texto para logs y diagnósticos. |
 
-En chats **directos** `REPLY` envía `replyText`; el resto de acciones o un fallo se resuelven con la respuesta de respaldo. En **grupos** solo `REPLY` con `replyText` no vacío produce envío; `KEEP`, `DISMISS`, `SNOOZE` o una acción desconocida quedan en silencio.
+En chats **directos** `REPLY` con `replyText` no vacío envía texto; `KEEP`, `DISMISS`, `SNOOZE` y `REPLY` sin texto (ausente, `null`, vacío o solo espacios) no responden y **no** disparan fallback. Las fallas reales (timeout, excepción, rate limit, acción desconocida, JSON inválido) usan el fallback seguro en chats directos. En **grupos** solo `REPLY` con texto no vacío produce envío; los skip y las fallas quedan en silencio. El texto de `REPLY` preserva saltos de línea; si supera **2000 caracteres** se trunca de forma segura (sin partir pares surrogate) y termina con `…`; un texto vacío no se envía.
 
 ### Resultados y errores
-- Si `processNotification` lanza una excepción o retorna un valor inválido, Watomagic registra `BotExecutionException` y usa el mensaje de respaldo en chats directos; en grupos el fallo queda en silencio.
+- Si `processNotification` lanza una excepción o retorna un valor inválido, Watomagic registra `BotExecutionException` y usa el fallback seguro en chats directos; en grupos el fallo queda en silencio. El fallback seguro usa la respuesta estática configurada o, si está vacía o es el mensaje legado "Uhm"/"algo fall", el recurso `bot_fallback_message`.
 - Toda respuesta debe ser serializable a JSON. Valores `undefined` se descartan automáticamente.
 
 ---
@@ -258,13 +259,13 @@ if (notification.isMediaPlaceholder && Android.validateWhatsAppMediaAccess()) {
 ---
 
 ## 5. Restricciones del sandbox
-- Tiempo máximo de ejecución: **5000 ms**. El observador de instrucciones corta antes, a los **~4500 ms**, y también aborta bucles `while(true)` y llamadas bloqueantes.
+- Tiempo máximo de ejecución: **20 s** (20000 ms). El observador de instrucciones corta antes, a los **~19,5 s** (~19500 ms), y también aborta bucles `while(true)` y llamadas bloqueantes.
 - **Sin acceso a clases Java**: un `ClassShutter` veta todas las clases y el scope no expone `Packages`, `java`, `javax`, `getClass`, `getClassLoader`, `importPackage` ni `JavaAdapter`.
 - No hay acceso a `require`, `import`, `XMLHttpRequest`, `fetch`, `navigator`.
 - El motor usa nivel de lenguaje **ES6**, pero **no** soporta `async/await`: todas las APIs son síncronas.
 - **`localStorage` está disponible** (implementación personalizada que usa `Android.storage*`).
 - `Math.random()` está permitido pero usa la implementación de Rhino (no criptográfica).
-- Cada notificación se ejecuta en su propio hilo; el contexto Rhino se destruye al terminar.
+- Las ejecuciones se serializan por chat (clave `paquete|título`, con fallback a la key/id) sobre un pool acotado de **4 hilos** (`KeyedSerialExecutor`), preservando el orden de notificaciones del mismo chat; el contexto Rhino se destruye al terminar cada ejecución.
 - Tamaño máximo del script: **100 KB**.
 
 La app sí puede leer adjuntos y la carpeta SAF por su cuenta; el bot solo los ve a través de las APIs de este documento, nunca abriendo archivos o clases Java.
@@ -277,22 +278,23 @@ El contrato no usa códigos de error propios (ni `BOT_*`). Lo que el bot observa
 | Situación | Qué ocurre |
 |-----------|------------|
 | Script > 100 KB o con patrones prohibidos (`eval`, `Function`, `__proto__`, `import()`) | La ejecución no arranca: `Bot validation failed`. |
-| El bot supera el tiempo de instrucciones o el timeout duro | `Bot execution timed out`. En chat directo se usa la respuesta de respaldo; en grupos no se envía nada. |
-| Se supera el rate limit (100/min en directos, 30/min en grupos, presupuestos separados) | `Rate limit exceeded`; el bot no se ejecuta. |
+| El bot supera el tiempo de instrucciones o el timeout duro | `Bot execution timed out`. En chat directo se usa el fallback seguro; en grupos no se envía nada. |
+| Se supera el rate limit (100/min en directos, 30/min en grupos, presupuestos separados) | `Rate limit exceeded`; el bot no se ejecuta. En chat directo se usa el fallback seguro; en grupos no se envía nada. |
 | `httpRequest` recibe URL no HTTPS/host no público, respuesta no 2xx o cuerpo > 1 MB | Lanza una excepción con el mensaje del error. |
 | `uploadAttachment` no puede validar la URL, el archivo o la red | Retorna `{status: 0, error: "..."}` en vez de lanzar. |
 
 ---
 
 ## 7. Versionado y compatibilidad
-- **Versión 0.7** (actual): contrato HTTP síncrono y límites reales documentados; sandbox y timeout del motor; `kind` solo `IMAGE`/`DOCUMENT`/`AUDIO`.
+- **Versión 0.8** (actual): timeout de 20 s, serialización por chat con pool de 4 hilos, skip sin fallback para `KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto, cuerpo con saltos de línea y truncado seguro a 2000 caracteres.
+- **Versión 0.7**: contrato HTTP síncrono y límites reales documentados; sandbox y timeout del motor; `kind` solo `IMAGE`/`DOCUMENT`/`AUDIO`.
 - **Versión 0.6**: adjuntos multi-tipo, metadata ampliada, multipart y media SAF por tipo.
 - **Versión 0.5**: lectura de adjuntos, SAF WhatsApp, `getenv`.
 - **Versión 0.4**: exposición de métodos Android con `FunctionObject`.
 - **Versión 0.3**: `localStorage` global.
 - Los bots deberían declarar la versión esperada:
   ```javascript
-  // BotJS API: 0.7
+  // BotJS API: 0.8
   ```
 
 ---

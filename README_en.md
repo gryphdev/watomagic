@@ -35,8 +35,8 @@ Downloadable JavaScript bot system that lets you fully customize auto-reply logi
 - ✅ **Rhino JavaScript engine** (ES5/partial ES6) with full Java↔JS interoperability and controlled APIs (`Android.log`, `Android.httpRequest`, storage)
 - ✅ **Full GUI** — Material 3 screen to configure, test, and manage bots
 - ✅ **Multi-type attachments** — images (5 MB), PDF/TXT (20 MB) and audio (16 MB) from notifications, multipart upload, and WhatsApp folder access via SAF for placeholders
-- ✅ **Robust security** — 5s timeout, rate limiting (100 runs/min for direct chats and 30/min for groups, 3 min between downloads), dangerous-pattern validation
-- ✅ **Automatic fallback** — In direct chats, if the bot fails it uses the static/OpenAI reply; groups never fall back
+- ✅ **Robust security** — 20s timeout, rate limiting (100 runs/min for direct chats and 30/min for groups, 3 min between downloads), dangerous-pattern validation
+- ✅ **Automatic fallback** — In direct chats, only real bot failures use the safe fallback (configured static reply or `bot_fallback_message`); `KEEP`, `DISMISS`, `SNOOZE`, and `REPLY` without text skip without responding or falling back. Groups never fall back: failures stay silent
 
 ### How to use:
 

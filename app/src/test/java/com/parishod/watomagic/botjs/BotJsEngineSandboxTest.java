@@ -121,6 +121,25 @@ public class BotJsEngineSandboxTest {
     }
 
     @Test
+    public void notificationJsonUsesBigTextWithLineBreaks() throws Exception {
+        Notification notification = new Notification();
+        notification.extras.putCharSequence("android.title", "Evento");
+        notification.extras.putCharSequence("android.text", "resumen corto");
+        notification.extras.putCharSequence(
+                "android.bigText", "Venite al evento\nSábado 20 hs\nLugar: Centro");
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.example");
+
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.emptyList(), false);
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals("Venite al evento\nSábado 20 hs\nLugar: Centro", json.getString("body"));
+    }
+
+    @Test
     public void notificationJsonIncludesThumbnailWhenPresent() throws Exception {
         Notification notification = new Notification();
         StatusBarNotification sbn = mock(StatusBarNotification.class);

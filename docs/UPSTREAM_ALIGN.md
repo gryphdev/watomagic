@@ -27,10 +27,10 @@
 
 ## Invariantes que no se deben romper
 
-- **BotJS**: `BotJsReplyProvider`, claves `KEY_BOT_JS_*`, prioridad en `ReplyProviderFactory`, adjuntos multi-tipo.
-- **Deduplicación**: `NotificationDeduplicator` en `NotificationService`, ejecutado tras `canReply`/`shouldReply` y antes de `sendReply`.
+- **BotJS**: `BotJsReplyProvider`, claves `KEY_BOT_JS_*`, prioridad en `ReplyProviderFactory`, adjuntos multi-tipo; ejecuciones serializadas por chat con `KeyedSerialExecutor` sobre un pool acotado de 4 hilos.
+- **Deduplicación**: `NotificationDeduplicator` en `NotificationService`, ejecutado tras `canReply`/`shouldReply` y antes de `sendReply`; filtra reposts idénticos (misma key y cuerpo en 10 s).
 - **Orden del flujo**: `canReply` → `shouldReply` → dedup → `sendReply`, dentro del executor.
-- **`NotificationReplyDecider`**: los grupos se dejan pasar; el toggle se aplica en `decideReplyAction` para que bot.js siga observando `ignored_reason=group`.
+- **`NotificationReplyDecider`**: sin piso artificial de 10 s; solo aplica `autoReplyDelay` del usuario. Los grupos se dejan pasar; el toggle se aplica en `decideReplyAction` para que bot.js siga observando `ignored_reason=group`.
 
 ## Verificación
 
