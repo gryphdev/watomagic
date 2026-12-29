@@ -1,7 +1,5 @@
 package com.parishod.watomagic.activity.login
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.app.AlertDialog
 import android.content.Intent
 import android.view.View
@@ -51,15 +49,12 @@ class LoginActivity : BaseActivity() {
         setContentView(binding.root)
 
         preferencesManager = PreferencesManager.getPreferencesInstance(this)
-        subscriptionManager = com.parishod.watomatic.model.subscription.SubscriptionManagerImpl(this, preferencesManager)
         auth = FirebaseAuth.getInstance()
 
         setupGoogleSignIn()
         setupViews()
         setupClickListeners()
         setupTextWatchers()
-
-        handleIntent(intent)
     }
 
     private fun setupGoogleSignIn() {
@@ -112,6 +107,7 @@ class LoginActivity : BaseActivity() {
 
     private fun handleLoginButtonClick() {
         val email = binding.etEmail.text.toString()
+        val password = binding.etPassword.text.toString()
 
         if (validateInputs(email, password)) {
             showLoading()
@@ -185,6 +181,7 @@ class LoginActivity : BaseActivity() {
     private fun continueAsGuest() {
         preferencesManager.isGuestMode = true
         navigateToMain()
+    }
 
     private fun doSignin(email: String, password: String) {
         auth.signInWithEmailAndPassword(email, password)
@@ -273,19 +270,54 @@ class LoginActivity : BaseActivity() {
             hideLoading()
             user?.email?.let { handleSuccessfulAuth(it) }
         }
-
-        auth.signInAnonymously()
-            .addOnSuccessListener {
-                preferencesManager.isGuestMode = true
-                navigateToMain()
-            }
-            .addOnFailureListener { e ->
-                Toast.makeText(this, getString(R.string.authentication_failed_with_message, e.message), Toast.LENGTH_SHORT).show()
-            }*/
     }
 
     private fun showVerificationDialog(user: FirebaseUser) {
-        // No longer used in Email Link flow
+        val builder: AlertDialog.Builder = AlertDialog.Builder(this)
+        builder.setTitle(getString(R.string.verify_your_email))
+        builder.setMessage(getString(R.string.verification_dialog_message, user.email))
+
+        builder.setPositiveButton(getString(R.string.i_ve_verified)) { _, _ ->
+            user.reload()
+                .addOnSuccessListener {
+                    if (user.isEmailVerified) {
+                        Toast.makeText(this, getString(R.string.email_verified), Toast.LENGTH_SHORT).show()
+                        user.email?.let { handleSuccessfulAuth(it) }
+                        user?.getIdToken(true)?.addOnCompleteListener { task ->
+                            if (task.isSuccessful) {
+                                val idToken = task.result?.token
+                                // Use the token here
+                                Log.d("firebase","Firebase ID Token: $idToken")
+                                preferencesManager.firebaseToken = idToken
+                            } else {
+                                // Handle error
+                                task.exception?.printStackTrace()
+                            }
+                        }
+                    } else {
+                        Toast.makeText(this, getString(R.string.email_not_verified_yet), Toast.LENGTH_SHORT).show()
+                        showVerificationDialog(user)
+                    }
+                }
+                .addOnFailureListener { exception ->
+                    Toast.makeText(this, getString(R.string.verification_check_failed, exception.message), Toast.LENGTH_SHORT).show()
+                }
+        }
+
+        builder.setNeutralButton(getString(R.string.resend_email)) { _, _ ->
+            user.sendEmailVerification()
+                .addOnSuccessListener {
+                    Toast.makeText(this, getString(R.string.verification_email_resent, user.email), Toast.LENGTH_SHORT).show()
+                }
+                .addOnFailureListener { exception ->
+                    Toast.makeText(this, getString(R.string.failed_to_resend_email, exception.message), Toast.LENGTH_SHORT).show()
+                }
+        }
+
+        builder.setNegativeButton(getString(R.string.contact_permission_dialog_cancel)) { dialog, _ -> dialog.dismiss() }
+
+        builder.setCancelable(false)
+        builder.show()
     }
 
     private fun handleSuccessfulAuth(email: String) {
@@ -315,13 +347,15 @@ class LoginActivity : BaseActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 binding.tilEmail.error = null
+                binding.tilPassword.error = null
             }
         }
 
         binding.etEmail.addTextChangedListener(textWatcher)
+        binding.etPassword.addTextChangedListener(textWatcher)
     }
 
-    private fun validateInputs(email: String): Boolean {
+    private fun validateInputs(email: String, password: String): Boolean {
         var isValid = true
 
         if (email.isEmpty()) {
@@ -332,21 +366,19 @@ class LoginActivity : BaseActivity() {
             isValid = false
         }
 
+        if (password.isEmpty()) {
+            binding.tilPassword.error = getString(R.string.error_password_required)
+            isValid = false
+        } else if (password.length < 6) {
+            binding.tilPassword.error = getString(R.string.error_password_too_short)
+            isValid = false
+        }
+
         return isValid
     }
 
     private fun handleSuccessfulLogin() {
-        // Refresh subscription status before navigating
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            try {
-                subscriptionManager?.refreshSubscriptionStatus()
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                navigateToMain()
-            }
-        }
+        navigateToMain()
     }
 
     private fun navigateToMain() {
