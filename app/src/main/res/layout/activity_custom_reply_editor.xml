@@ -141,7 +141,7 @@
 
             <!-- Bring Your Own Key Card -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/other_ai_provider_card"
+                android:id="@+id/automatic_ai_provider_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"

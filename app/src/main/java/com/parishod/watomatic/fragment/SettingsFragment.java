@@ -97,6 +97,12 @@ public class SettingsFragment extends PreferenceFragmentCompat {
         requireActivity().finishAffinity();
     }
 
+    private void restartApp() {
+        Intent intent = new Intent(requireActivity(), MainActivity.class);
+        requireActivity().startActivity(intent);
+        requireActivity().finishAffinity();
+    }
+
     private void showLogoutDialog(Preference accountPref, PreferencesManager pm){
         BottomSheetDialog dialog = new BottomSheetDialog(getActivity());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_logout, null);
