@@ -61,7 +61,8 @@ check_imports_for_type() {
                 echo "  ❌ FALTA: android.os.Bundle"
                 file_errors=$((file_errors + 1))
             fi
-            if ! grep -q "^import androidx.annotation.NonNull" "$file"; then
+            # Solo recomendar NonNull si el archivo realmente lo usa
+            if grep -q "NonNull" "$file" && ! grep -q "^import androidx.annotation.NonNull" "$file"; then
                 echo "  ⚠️  RECOMENDADO: androidx.annotation.NonNull"
                 file_warnings=$((file_warnings + 1))
             fi
@@ -112,7 +113,7 @@ check_imports_for_type() {
                     echo "  ❌ FALTA: android.content.Context (usado como tipo)"
                     file_errors=$((file_errors + 1))
                 fi
-            elif grep -q "getApplicationContext\|getBaseContext\|getSystemService\|PreferencesManager.getPreferencesInstance" "$file"; then
+            elif grep -qE "\bContext\b" "$file"; then
                 if ! grep -q "^import android.content.Context" "$file"; then
                     echo "  ⚠️  RECOMENDADO: android.content.Context"
                     file_warnings=$((file_warnings + 1))
