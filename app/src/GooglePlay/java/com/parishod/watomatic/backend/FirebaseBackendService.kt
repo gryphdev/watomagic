@@ -101,7 +101,7 @@ class FirebaseBackendService(private val context: Context) : BackendService {
                     if (atomEntitlement != null) {
                         val remainingAtoms = (atomEntitlement["remainingAtoms"] as? Number)?.toInt()
                         if (remainingAtoms != null) {
-                            val prefs = com.parishod.watomatic.model.preferences.PreferencesManager.getPreferencesInstance(context)
+                            val prefs = com.parishod.watomagic.model.preferences.PreferencesManager.getPreferencesInstance(context)
                             prefs.setRemainingAtoms(remainingAtoms)
                             Log.d(TAG, "Updated remaining atoms from verifyPurchase: $remainingAtoms")
                         } else {

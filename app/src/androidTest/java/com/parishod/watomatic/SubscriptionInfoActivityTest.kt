@@ -13,7 +13,7 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.parishod.watomatic.activity.subscription.SubscriptionInfoActivity
 import com.parishod.watomatic.activity.subscription.SubscriptionMode
-import com.parishod.watomatic.model.preferences.PreferencesManager
+import com.parishod.watomagic.model.preferences.PreferencesManager
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Before

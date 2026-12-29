@@ -3,7 +3,7 @@ package com.parishod.watomatic.model.subscription
 import android.content.Context
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
-import com.parishod.watomatic.model.preferences.PreferencesManager
+import com.parishod.watomagic.model.preferences.PreferencesManager
 
 class SubscriptionManagerImpl(
     private val context: Context,

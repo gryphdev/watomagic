@@ -11,7 +11,7 @@ import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GetTokenResult;
-import com.parishod.watomatic.model.preferences.PreferencesManager;
+import com.parishod.watomagic.model.preferences.PreferencesManager;
 
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;

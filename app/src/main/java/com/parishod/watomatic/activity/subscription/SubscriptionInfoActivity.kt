@@ -25,7 +25,7 @@ import com.parishod.watomatic.billing.BillingManager
 import com.parishod.watomatic.utils.UnsavedChangesDialog
 import com.parishod.watomatic.billing.BillingManagerImpl
 import com.parishod.watomatic.billing.PurchaseUpdateListener
-import com.parishod.watomatic.model.preferences.PreferencesManager
+import com.parishod.watomagic.model.preferences.PreferencesManager
 import com.parishod.watomatic.model.subscription.SubscriptionState
 import androidx.lifecycle.lifecycleScope
 import com.parishod.watomatic.model.utils.Constants

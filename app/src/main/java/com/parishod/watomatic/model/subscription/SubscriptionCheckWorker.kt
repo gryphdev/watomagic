@@ -3,7 +3,7 @@ package com.parishod.watomatic.model.subscription
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.parishod.watomatic.model.preferences.PreferencesManager
+import com.parishod.watomagic.model.preferences.PreferencesManager
 
 /**
  * Background worker to periodically check subscription status.
