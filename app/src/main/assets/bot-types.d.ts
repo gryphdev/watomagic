@@ -28,6 +28,10 @@ interface NotificationData {
     timestamp: number;
     isGroup: boolean;
     isMediaPlaceholder: boolean;
+    /** Identificador del usuario/perfil dueño de la notificación. */
+    userId: number;
+    /** true si la notificación pertenece a un perfil distinto al perfil actual del proceso (típicamente perfil de trabajo). */
+    isWorkProfile: boolean;
     attachments: AttachmentInfo[];
 }
 

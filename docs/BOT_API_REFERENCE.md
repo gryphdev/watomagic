@@ -1,8 +1,9 @@
 # BotJS API Reference
 
-**Versión del documento:** 0.8 (2026-12-29)
+**Versión del documento:** 0.9 (2026-12-29)
 **JavaScript Engine:** Mozilla Rhino 1.7.15 (ES5 + ES6 parcial, sin `async/await`)
 **Estado:** ✅ Implementado y funcional
+**Cambios en v0.9:** metadatos de perfil en `NotificationData` (`userId`, `isWorkProfile`)
 **Cambios en v0.8:** timeout de 20 s, serialización por chat (pool de 4 hilos), skip sin fallback para `KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto, cuerpo con saltos de línea y truncado seguro a 2000 caracteres
 **Cambios en v0.7:** límites reales por tipo, contrato HTTP síncrono, sandbox y timeout del motor, `kind` sin `VIDEO`/`OTHER`, `source` solo `notification`
 **Cambios en v0.6:** adjuntos multi-tipo (imagen, PDF, TXT, audio), metadata ampliada, multipart nativo y media SAF por tipo
@@ -24,6 +25,8 @@
 | `timestamp` | `number` | Epoch en milisegundos. |
 | `isGroup` | `boolean` | `true` si la notificación pertenece a un chat grupal. |
 | `isMediaPlaceholder` | `boolean` | `true` si el cuerpo es placeholder de media (ej. "📷 Foto"). |
+| `userId` | `number` | Identificador del usuario/perfil dueño de la notificación (en Android suele ser `0` para el perfil personal). |
+| `isWorkProfile` | `boolean` | `true` si la notificación pertenece a un perfil distinto al perfil actual del proceso (típicamente perfil de trabajo cuando el bot corre en el perfil personal). |
 | `attachments` | `AttachmentInfo[]` | Archivos extraídos (imagen, PDF, TXT, audio; requiere **Acceso a adjuntos** en BotConfig). |
 
 ### AttachmentInfo
@@ -286,7 +289,8 @@ El contrato no usa códigos de error propios (ni `BOT_*`). Lo que el bot observa
 ---
 
 ## 7. Versionado y compatibilidad
-- **Versión 0.8** (actual): timeout de 20 s, serialización por chat con pool de 4 hilos, skip sin fallback para `KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto, cuerpo con saltos de línea y truncado seguro a 2000 caracteres.
+- **Versión 0.9** (actual): metadatos de perfil en `NotificationData` (`userId`, `isWorkProfile`).
+- **Versión 0.8**: timeout de 20 s, serialización por chat con pool de 4 hilos, skip sin fallback para `KEEP`/`DISMISS`/`SNOOZE`/`REPLY` sin texto, cuerpo con saltos de línea y truncado seguro a 2000 caracteres.
 - **Versión 0.7**: contrato HTTP síncrono y límites reales documentados; sandbox y timeout del motor; `kind` solo `IMAGE`/`DOCUMENT`/`AUDIO`.
 - **Versión 0.6**: adjuntos multi-tipo, metadata ampliada, multipart y media SAF por tipo.
 - **Versión 0.5**: lectura de adjuntos, SAF WhatsApp, `getenv`.
@@ -294,7 +298,7 @@ El contrato no usa códigos de error propios (ni `BOT_*`). Lo que el bot observa
 - **Versión 0.3**: `localStorage` global.
 - Los bots deberían declarar la versión esperada:
   ```javascript
-  // BotJS API: 0.8
+  // BotJS API: 0.9
   ```
 
 ---

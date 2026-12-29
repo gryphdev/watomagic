@@ -1,6 +1,8 @@
 package com.parishod.watomagic.botjs;
 
 import android.content.Context;
+import android.os.Process;
+import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
@@ -787,6 +789,14 @@ public class BotJsEngine {
                 json.put("timestamp", notification.getPostTime());
                 json.put("isGroup", data.isGroup());
                 json.put("isMediaPlaceholder", data.isMediaPlaceholder());
+                UserHandle notificationUser = notification.getUser();
+                UserHandle currentUser = Process.myUserHandle();
+                int userId = notification.getUserId();
+                boolean isWorkProfile = notificationUser != null
+                        && currentUser != null
+                        && !isSameUser(notificationUser, currentUser);
+                json.put("userId", userId);
+                json.put("isWorkProfile", isWorkProfile);
 
                 JSONArray attachments = new JSONArray();
                 for (AttachmentInfo attachment : data.getAttachments()) {
@@ -836,6 +846,11 @@ public class BotJsEngine {
                 return "";
             }
             return safeString(NotificationUtils.getNotificationBody(notification));
+        }
+
+        private static boolean isSameUser(@NonNull UserHandle first,
+                                          @NonNull UserHandle second) {
+            return first.equals(second);
         }
 
         @NonNull

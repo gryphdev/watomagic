@@ -9,6 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import android.app.Notification;
+import android.os.Process;
+import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 
 import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
@@ -155,6 +157,76 @@ public class BotJsEngineSandboxTest {
         JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
         JSONObject sentAttachment = json.getJSONArray("attachments").getJSONObject(0);
         assertEquals("dGh1bWI=", sentAttachment.getString("thumbnailBase64"));
+    }
+
+    @Test
+    public void notificationJsonIncludesUserMetadataAndPreservesFields() throws Exception {
+        Notification notification = new Notification();
+        notification.extras.putCharSequence("android.title", "Chat de trabajo");
+        notification.extras.putCharSequence("android.text", "Hola");
+
+        UserHandle workUser = mock(UserHandle.class);
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getId()).thenReturn(9);
+        when(sbn.getPackageName()).thenReturn("com.whatsapp");
+        when(sbn.getPostTime()).thenReturn(5678L);
+        when(sbn.getUser()).thenReturn(workUser);
+        when(sbn.getUserId()).thenReturn(10);
+
+        AttachmentInfo attachment = new AttachmentInfo("att-2", "text/plain", 5L,
+                AttachmentInfo.SourceType.URI, null, null,
+                "nota.txt", "txt", "DOCUMENT", "notification");
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.singletonList(attachment), true, true);
+
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals(9, json.getInt("id"));
+        assertEquals("com.whatsapp", json.getString("appPackage"));
+        assertEquals("Chat de trabajo", json.getString("title"));
+        assertEquals("Hola", json.getString("body"));
+        assertEquals(5678L, json.getLong("timestamp"));
+        assertTrue(json.getBoolean("isGroup"));
+        assertTrue(json.getBoolean("isMediaPlaceholder"));
+        assertEquals(10, json.getInt("userId"));
+        assertTrue(json.getBoolean("isWorkProfile"));
+        assertEquals(1, json.getJSONArray("attachments").length());
+        assertEquals("att-2",
+                json.getJSONArray("attachments").getJSONObject(0).getString("id"));
+    }
+
+    @Test
+    public void notificationJsonFallsBackToCurrentUserWhenNotificationUserIsNull() throws Exception {
+        Notification notification = new Notification();
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.example");
+        // getUser() no stubbeado: Mockito devuelve null (mocks legados).
+
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.emptyList(), false, false);
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals(0, json.getInt("userId"));
+        assertFalse(json.getBoolean("isWorkProfile"));
+    }
+
+    @Test
+    public void notificationJsonMarksCurrentUserAsNotWorkProfile() throws Exception {
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(new Notification());
+        when(sbn.getPackageName()).thenReturn("com.example");
+        when(sbn.getUser()).thenReturn(Process.myUserHandle());
+        when(sbn.getUserId()).thenReturn(0);
+
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.emptyList(), false, false);
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals(0, json.getInt("userId"));
+        assertFalse(json.getBoolean("isWorkProfile"));
     }
 
     private static void assertBlocked(String source) {

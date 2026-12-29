@@ -1,9 +1,12 @@
 package com.parishod.watomagic.model.preferences
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.parishod.watomagic.model.App
+import com.parishod.watomagic.model.utils.AppUtils
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
 
@@ -27,6 +31,7 @@ class PreferencesManagerTest {
     @Before
     fun setUp() {
         PreferencesManager.resetInstance()
+        AppUtils.resetInstance()
         context = ApplicationProvider.getApplicationContext()
         // Clear default shared prefs to get a truly fresh state each test
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
@@ -36,7 +41,17 @@ class PreferencesManagerTest {
     @After
     fun tearDown() {
         PreferencesManager.resetInstance()
+        AppUtils.resetInstance()
     }
+
+    private fun markPackageInstalled(packageName: String) {
+        shadowOf(context.packageManager)
+            .setApplicationIcon(packageName, ColorDrawable(Color.BLACK))
+    }
+
+    private fun storedEnabledAppsJson(): String? =
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .getString("pref_selected_apps_arr", null)
 
     // --- Service enabled ---
 
@@ -511,6 +526,113 @@ class PreferencesManagerTest {
     fun `getEnabledApps returns set containing explicitly added package`() {
         prefs.saveEnabledApps("com.whatsapp", true)
         assertTrue(prefs.getEnabledApps().contains("com.whatsapp"))
+    }
+
+    @Test
+    fun `saveEnabledApps keeps package not installed in current profile`() {
+        val workOnlyPackage = "com.example.workonly.app"
+
+        val stored = prefs.saveEnabledApps(workOnlyPackage, true)
+
+        assertTrue(prefs.isAppEnabled(workOnlyPackage))
+        assertEquals("[\"$workOnlyPackage\"]", stored)
+        assertEquals(stored, storedEnabledAppsJson())
+    }
+
+    @Test
+    fun `saveEnabledApps removes package not installed in current profile`() {
+        val workOnlyPackage = "com.example.workonly.app"
+        prefs.saveEnabledApps(workOnlyPackage, true)
+        prefs.saveEnabledApps("org.telegram.messenger", true)
+
+        prefs.saveEnabledApps(workOnlyPackage, false)
+
+        val enabled = prefs.getEnabledApps()
+        assertFalse(enabled.contains(workOnlyPackage))
+        assertTrue(enabled.contains("org.telegram.messenger"))
+    }
+
+    @Test
+    fun `saveEnabledApps with App object keeps and removes package not installed`() {
+        val workApp = App("Work App", "com.example.workonly.app")
+        prefs.saveEnabledApps("org.telegram.messenger", true)
+
+        prefs.saveEnabledApps(workApp, true)
+        assertTrue(prefs.isAppEnabled(workApp))
+
+        prefs.saveEnabledApps(workApp, false)
+        assertFalse(prefs.isAppEnabled(workApp))
+        assertTrue(prefs.isAppEnabled("org.telegram.messenger"))
+    }
+
+    @Test
+    fun `setAppsAsEnabled persists explicit packages even when not installed`() {
+        prefs.setAppsAsEnabled(
+            listOf(
+                App("Work App", "com.example.workonly.app"),
+                App("WhatsApp", "com.whatsapp")
+            )
+        )
+
+        val enabled = prefs.getEnabledApps()
+        assertTrue(enabled.contains("com.example.workonly.app"))
+        assertTrue(enabled.contains("com.whatsapp"))
+    }
+
+    @Test
+    fun `getEnabledApps with existing preference returns exactly stored packages`() {
+        prefs.saveEnabledApps("com.whatsapp", true)
+        prefs.saveEnabledApps("com.example.workonly.app", true)
+
+        assertEquals(
+            setOf("com.whatsapp", "com.example.workonly.app"),
+            prefs.getEnabledApps()
+        )
+    }
+
+    @Test
+    fun `init on fresh install enables only supported apps installed in current profile`() {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        PreferencesManager.resetInstance()
+        AppUtils.resetInstance()
+        markPackageInstalled("com.whatsapp")
+
+        prefs = PreferencesManager.getPreferencesInstance(context)
+
+        assertEquals(setOf("com.whatsapp"), prefs.getEnabledApps())
+    }
+
+    @Test
+    fun `init on fresh install enables no apps when no supported app is installed`() {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        PreferencesManager.resetInstance()
+        AppUtils.resetInstance()
+
+        prefs = PreferencesManager.getPreferencesInstance(context)
+
+        assertEquals("[]", storedEnabledAppsJson())
+        assertTrue(prefs.getEnabledApps().isEmpty())
+    }
+
+    @Test
+    fun `getEnabledApps falls back to installed WhatsApp when preference is missing`() {
+        markPackageInstalled("com.whatsapp")
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .edit()
+            .remove("pref_selected_apps_arr")
+            .commit()
+
+        assertEquals(setOf("com.whatsapp"), prefs.getEnabledApps())
+    }
+
+    @Test
+    fun `getEnabledApps fallback does not enable WhatsApp when not installed`() {
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .edit()
+            .putString("pref_selected_apps_arr", "[]")
+            .commit()
+
+        assertTrue(prefs.getEnabledApps().isEmpty())
     }
 
     // --- isFirstInstall ---

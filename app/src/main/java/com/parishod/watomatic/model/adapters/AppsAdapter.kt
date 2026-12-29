@@ -1,6 +1,5 @@
 package com.parishod.watomagic.model.adapters
 
-import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
@@ -8,13 +7,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.parishod.watomagic.R
 import com.parishod.watomagic.model.data.AppItem
 import com.parishod.watomagic.model.data.DialogListItem
 import com.parishod.watomagic.model.preferences.PreferencesManager
+import com.parishod.watomagic.model.utils.Constants
 
 class AppsAdapter(
     private val items: List<DialogListItem>,
@@ -68,33 +67,48 @@ class AppsAdapter(
             is DialogListItem.AppItemWrapper -> {
                 val appHolder = holder as AppViewHolder
                 val appItem = item.appItem
+                val context = appHolder.itemView.context
+                val preferencesManager = PreferencesManager.getPreferencesInstance(context)
 
-                var icon: Drawable? = null
-                try {
-                    icon = appHolder.icon.context.packageManager.getApplicationIcon(appItem.packageName)
+                val icon: Drawable? = try {
+                    context.packageManager.getApplicationIcon(appItem.packageName)
                 } catch (ignore: PackageManager.NameNotFoundException) {
+                    null
                 }
-                if(icon != null){
+                if (icon != null) {
                     appHolder.icon.setImageDrawable(icon)
-                    appHolder.toggle.isChecked = PreferencesManager.getPreferencesInstance(appHolder.icon.context).isAppEnabled(appItem.packageName)
-
-                    appHolder.toggle.setOnCheckedChangeListener { _, isChecked ->
-                        PreferencesManager.getPreferencesInstance(appHolder.icon.context).saveEnabledApps(appItem.packageName, isChecked)
-                        onToggle(position, isChecked)
+                } else {
+                    // App not installed in the current profile (e.g. Insular/work profile apps).
+                    // Keep the toggle usable; notifications arriving for this package are
+                    // still gated by the native supported-app filter and preferences.
+                    val fallbackIconRes = if (appItem.iconRes != 0) {
+                        appItem.iconRes
+                    } else {
+                        android.R.drawable.sym_def_app_icon
                     }
-                }else {
-                    appHolder.icon.setImageResource(appItem.iconRes)
-                    appHolder.toggle.isChecked = false
-                    appHolder.itemView.setOnClickListener {
-                        Toast.makeText(appHolder.itemView.context, "App not installed", Toast.LENGTH_SHORT).show()
-                    }
-                    appHolder.toggle.isEnabled = false
+                    appHolder.icon.setImageResource(fallbackIconRes)
                 }
-                appHolder.name.text = appItem.name
 
+                appHolder.name.text = resolveAppName(appItem)
+                appHolder.toggle.setOnCheckedChangeListener(null)
+                appHolder.toggle.isEnabled = true
+                appHolder.toggle.isChecked = preferencesManager.isAppEnabled(appItem.packageName)
+                appHolder.itemView.setOnClickListener(null)
+                appHolder.toggle.setOnCheckedChangeListener { _, isChecked ->
+                    preferencesManager.saveEnabledApps(appItem.packageName, isChecked)
+                    onToggle(position, isChecked)
+                }
             }
         }
     }
 
     override fun getItemCount(): Int = items.size
+
+    private fun resolveAppName(appItem: AppItem): String {
+        if (appItem.name.isNotBlank()) {
+            return appItem.name
+        }
+        return Constants.SUPPORTED_APPS.firstOrNull { it.packageName == appItem.packageName }?.name
+            ?: appItem.packageName
+    }
 }

@@ -156,8 +156,8 @@ public class PreferencesManager {
         boolean newInstall = !_sharedPrefs.contains(KEY_SERVICE_ENABLED)
                 && !_sharedPrefs.contains(KEY_SELECTED_APPS_ARR);
         if (newInstall) {
-            // Enable all supported apps for new install
-            setAppsAsEnabled(Constants.SUPPORTED_APPS);
+            // Enable all supported apps installed in this profile for new install
+            setInstalledAppsAsEnabled(Constants.SUPPORTED_APPS);
 
             // Set notifications ON for new installs
             setShowNotificationPref(true);
@@ -207,7 +207,7 @@ public class PreferencesManager {
         // For upgrading users, preserve functionality by enabling only WhatsApp
         //   (remove this when time most users would have updated. May be in 3 weeks after deploying this?)
         if (enabledAppsJsonStr == null || enabledAppsJsonStr.equals("[]")) {
-            enabledAppsJsonStr = setAppsAsEnabled(Collections.singleton(new App("WhatsApp", "com.whatsapp", false)));
+            enabledAppsJsonStr = setInstalledAppsAsEnabled(Collections.singleton(new App("WhatsApp", "com.whatsapp", false)));
         }
 
         Type type = new TypeToken<Set<String>>() {
@@ -232,10 +232,22 @@ public class PreferencesManager {
     }
 
     public String setAppsAsEnabled(Collection<App> apps) {
+        Set<String> packageNames = new HashSet<>();
+        for (App app : apps) {
+            packageNames.add(app.getPackageName());
+        }
+        return serializeAndSetEnabledPackageList(packageNames);
+    }
+
+    /**
+     * Saves only supported apps that are installed in the current profile.
+     * Used for new-install defaults and legacy fallback so packages that only exist
+     * in another profile (e.g. an Insular work profile) are not enabled implicitly.
+     */
+    private String setInstalledAppsAsEnabled(Collection<App> apps) {
         AppUtils appUtils = AppUtils.getInstance(thisAppContext);
         Set<String> packageNames = new HashSet<>();
         for (App app : apps) {
-            //check if the app is installed only then add it to enabled list
             if (appUtils.isPackageInstalled(app.getPackageName())) {
                 packageNames.add(app.getPackageName());
             }
