@@ -1,12 +1,18 @@
 package com.parishod.watomagic.botjs;
 
+import android.app.Notification;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Parcelable;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.service.notification.StatusBarNotification;
@@ -138,7 +144,12 @@ public class AttachmentExtractor {
     }
 
     /**
-     * Extrae todos los adjuntos disponibles de una notificación.
+     * Extrae los adjuntos del mensaje actual de una notificación.
+     *
+     * <p>Con {@code MessagingStyle} sólo se usan los adjuntos del mensaje actual (y de su
+     * álbum con el mismo timestamp/remitente); nunca se heredan imágenes del historial ni
+     * se mira {@code EXTRA_PICTURE}. Sin {@code MessagingStyle} se mantiene el fallback a
+     * {@code EXTRA_PICTURE}, descartando bitmaps que coincidan con iconos/avatares.</p>
      */
     @NonNull
     public List<AttachmentInfo> extractAttachments(@NonNull StatusBarNotification sbn) {
@@ -147,16 +158,24 @@ public class AttachmentExtractor {
         List<Bitmap> seenBitmaps = new ArrayList<>();
 
         try {
-            // 1. MessagingStyle URIs (fuente más fiable para apps de mensajería)
-            attachments.addAll(extractFromMessagingStyle(sbn));
+            Notification notification = sbn.getNotification();
+            NotificationCompat.MessagingStyle messagingStyle =
+                    NotificationMessageSelector.extractMessagingStyle(notification);
 
-            // 2. EXTRA_PICTURE (BigPictureStyle y otros bitmaps en extras)
-            Bitmap picture = extractFromExtraPicture(sbn);
-            if (picture != null && !isDuplicateBitmap(picture, seenBitmaps)) {
-                AttachmentInfo info = saveBitmap(picture, "image/jpeg", AttachmentInfo.SourceType.BITMAP);
-                if (info != null) {
-                    attachments.add(info);
-                    seenBitmaps.add(picture);
+            if (messagingStyle != null) {
+                // Cualquier MessagingStyle manda: EXTRA_PICTURE puede ser una imagen vieja.
+                attachments.addAll(extractFromMessagingStyle(messagingStyle));
+            } else if (!hasRawMessagingMessages(notification)) {
+                // Fallback BigPictureStyle/EXTRA_PICTURE sólo sin MessagingStyle.
+                Bitmap picture = extractFromExtraPicture(sbn);
+                if (picture != null
+                        && !isIconBitmap(context, sbn, picture)
+                        && !isDuplicateBitmap(picture, seenBitmaps)) {
+                    AttachmentInfo info = saveBitmap(picture, "image/jpeg", AttachmentInfo.SourceType.BITMAP);
+                    if (info != null) {
+                        attachments.add(info);
+                        seenBitmaps.add(picture);
+                    }
                 }
             }
         } catch (Exception e) {
@@ -189,21 +208,110 @@ public class AttachmentExtractor {
         return null;
     }
 
+    private static boolean hasRawMessagingMessages(@Nullable Notification notification) {
+        if (notification == null || notification.extras == null) {
+            return false;
+        }
+        try {
+            Parcelable[] rawMessages =
+                    notification.extras.getParcelableArray(NotificationCompat.EXTRA_MESSAGES);
+            return rawMessages != null && rawMessages.length > 0;
+        } catch (Exception e) {
+            // Ante duda, tratar como notificación de mensajería y no usar EXTRA_PICTURE.
+            return true;
+        }
+    }
+
+    /**
+     * Evita adjuntar como imagen un bitmap que en realidad es el icono/avatar de la
+     * notificación (largeIcon, smallIcon o variantes).
+     */
+    private static boolean isIconBitmap(
+            @NonNull Context context,
+            @NonNull StatusBarNotification sbn,
+            @NonNull Bitmap picture) {
+        try {
+            Notification notification = sbn.getNotification();
+            if (notification == null) {
+                return true;
+            }
+            Bitmap largeIconBitmap = asBitmap(context, notification.getLargeIcon());
+            if (largeIconBitmap != null && isSameBitmap(largeIconBitmap, picture)) {
+                return true;
+            }
+            Bundle extras = notification.extras;
+            if (extras == null) {
+                return false;
+            }
+            String[] iconKeys = {
+                    NotificationCompat.EXTRA_LARGE_ICON,
+                    NotificationCompat.EXTRA_LARGE_ICON_BIG,
+                    NotificationCompat.EXTRA_SMALL_ICON
+            };
+            for (String key : iconKeys) {
+                Bitmap iconBitmap = asBitmap(context, extras.get(key));
+                if (iconBitmap != null && isSameBitmap(iconBitmap, picture)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            Log.d(TAG, "Could not compare EXTRA_PICTURE with icons", e);
+            return true;
+        }
+    }
+
+    @Nullable
+    private static Bitmap asBitmap(@NonNull Context context, @Nullable Object candidate) {
+        if (candidate instanceof Bitmap) {
+            return (Bitmap) candidate;
+        }
+        if (candidate instanceof Icon) {
+            Drawable drawable = ((Icon) candidate).loadDrawable(context);
+            if (drawable instanceof BitmapDrawable) {
+                return ((BitmapDrawable) drawable).getBitmap();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSameBitmap(@NonNull Bitmap first, @NonNull Bitmap second) {
+        return first == second || first.sameAs(second);
+    }
+
     @NonNull
-    private List<AttachmentInfo> extractFromMessagingStyle(@NonNull StatusBarNotification sbn) {
+    private List<AttachmentInfo> extractFromMessagingStyle(
+            @NonNull NotificationCompat.MessagingStyle messagingStyle) {
         List<AttachmentInfo> attachments = new ArrayList<>();
         try {
-            NotificationCompat.MessagingStyle messagingStyle =
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.getNotification());
+            List<NotificationCompat.MessagingStyle.Message> messages = messagingStyle.getMessages();
+            int currentIndex = NotificationMessageSelector.findCurrentIndex(messages);
+            if (currentIndex < 0) {
+                return attachments;
+            }
+            NotificationCompat.MessagingStyle.Message current = messages.get(currentIndex);
+            // Si el mensaje actual no trae dataUri no se agrupa con anteriores ni se hereda.
+            if (current == null || current.getDataUri() == null) {
+                return attachments;
+            }
 
-            if (messagingStyle != null) {
-                for (NotificationCompat.MessagingStyle.Message message : messagingStyle.getMessages()) {
-                    Uri dataUri = message.getDataUri();
-                    if (dataUri != null && isAcceptedUri(dataUri)) {
-                        AttachmentInfo info = saveUri(dataUri);
-                        if (info != null) {
-                            attachments.add(info);
-                        }
+            long currentTimestamp = current.getTimestamp();
+            for (NotificationCompat.MessagingStyle.Message message : messages) {
+                if (message == null) {
+                    continue;
+                }
+                boolean sameAlbumItem = message == current
+                        || (currentTimestamp > 0L
+                        && message.getTimestamp() == currentTimestamp
+                        && NotificationMessageSelector.isSameSender(message, current));
+                if (!sameAlbumItem) {
+                    continue;
+                }
+                Uri dataUri = message.getDataUri();
+                if (dataUri != null && isAcceptedUri(dataUri)) {
+                    AttachmentInfo info = saveUri(dataUri);
+                    if (info != null) {
+                        attachments.add(info);
                     }
                 }
             }

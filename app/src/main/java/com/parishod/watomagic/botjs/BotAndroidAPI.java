@@ -337,7 +337,7 @@ public class BotAndroidAPI {
             if (attachment == null) {
                 return null;
             }
-            return attachmentToJson(attachment).toString();
+            return AttachmentJson.toJson(attachment).toString();
         } catch (Exception e) {
             Log.e(TAG, "Error serializing attachment info", e);
             return null;
@@ -352,27 +352,12 @@ public class BotAndroidAPI {
         JSONArray array = new JSONArray();
         for (AttachmentInfo attachment : currentAttachments) {
             try {
-                array.put(attachmentToJson(attachment));
+                array.put(AttachmentJson.toJson(attachment));
             } catch (JSONException e) {
                 Log.w(TAG, "Could not serialize attachment " + attachment.getId());
             }
         }
         return array.toString();
-    }
-
-    @NonNull
-    private JSONObject attachmentToJson(@NonNull AttachmentInfo attachment) throws JSONException {
-        JSONObject json = new JSONObject();
-        json.put("id", attachment.getId());
-        putNullable(json, "filename", attachment.getFilename());
-        putNullable(json, "extension", attachment.getExtension());
-        putNullable(json, "kind", attachment.getKind());
-        json.put("mimeType", attachment.getMimeType());
-        json.put("size", attachment.getSize());
-        json.put("hasFile", attachment.hasFile());
-        putNullable(json, "source", attachment.getSource());
-        json.put("hasThumbnail", attachment.getThumbnailBase64() != null);
-        return json;
     }
 
     private static void putNullable(@NonNull JSONObject json, @NonNull String key,

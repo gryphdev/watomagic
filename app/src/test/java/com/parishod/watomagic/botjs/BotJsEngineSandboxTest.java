@@ -13,6 +13,8 @@ import android.os.Process;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 
+import androidx.core.app.NotificationCompat;
+
 import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
 import com.parishod.watomagic.replyproviders.model.NotificationData;
 
@@ -21,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mozilla.javascript.Context;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.io.File;
@@ -110,7 +113,7 @@ public class BotJsEngineSandboxTest {
         String raw = BotJsEngine.BotNotificationMapper.toJson(data);
         JSONObject json = new JSONObject(raw);
 
-        assertEquals(7, json.getInt("id"));
+        assertTrue(json.getString("id").startsWith("wm1-"));
         assertEquals("com.example", json.getString("appPackage"));
         assertEquals("linea1\tlinea2\nlinea3 \"q\" \\x", json.getString("title"));
         assertEquals("cuerpo\bcon\ftodo", json.getString("body"));
@@ -120,6 +123,7 @@ public class BotJsEngineSandboxTest {
         assertEquals("att-1", sentAttachment.getString("id"));
         assertEquals("DOCUMENT", sentAttachment.getString("kind"));
         assertFalse(sentAttachment.has("thumbnailBase64"));
+        assertFalse(sentAttachment.getBoolean("hasThumbnail"));
     }
 
     @Test
@@ -157,6 +161,7 @@ public class BotJsEngineSandboxTest {
         JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
         JSONObject sentAttachment = json.getJSONArray("attachments").getJSONObject(0);
         assertEquals("dGh1bWI=", sentAttachment.getString("thumbnailBase64"));
+        assertTrue(sentAttachment.getBoolean("hasThumbnail"));
     }
 
     @Test
@@ -183,7 +188,7 @@ public class BotJsEngineSandboxTest {
 
         JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
 
-        assertEquals(9, json.getInt("id"));
+        assertTrue(json.getString("id").startsWith("wm1-"));
         assertEquals("com.whatsapp", json.getString("appPackage"));
         assertEquals("Chat de trabajo", json.getString("title"));
         assertEquals("Hola", json.getString("body"));
@@ -227,6 +232,110 @@ public class BotJsEngineSandboxTest {
 
         assertEquals(0, json.getInt("userId"));
         assertFalse(json.getBoolean("isWorkProfile"));
+    }
+
+    @Test
+    public void notificationJsonMessagingStyleUsesCurrentCaptionAndTimestamp() throws Exception {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle("Yo")
+                .addMessage("caption vieja", 1_000L, "Juan")
+                .addMessage("caption actual", 2_000L, "Juan");
+        Notification notification = new NotificationCompat.Builder(context, "test")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Chat")
+                .setStyle(style)
+                .build();
+        notification.extras.putCharSequence(Notification.EXTRA_BIG_TEXT, "big text viejo");
+        notification.extras.putCharSequence(Notification.EXTRA_TEXT, "texto viejo");
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.whatsapp");
+        when(sbn.getId()).thenReturn(1);
+        when(sbn.getKey()).thenReturn("0|com.whatsapp|1|null|0");
+        when(sbn.getPostTime()).thenReturn(500L);
+        when(sbn.getUserId()).thenReturn(0);
+
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.emptyList(), false);
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals("caption actual", json.getString("body"));
+        assertEquals(2_000L, json.getLong("timestamp"));
+    }
+
+    @Test
+    public void notificationJsonCurrentMessageWithoutTextUsesEmptyBody() throws Exception {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle("Yo")
+                .addMessage("texto de mensaje anterior", 1_000L, "Juan")
+                .addMessage(new NotificationCompat.MessagingStyle.Message(
+                        "", 2_000L, "Juan"));
+        Notification notification = new NotificationCompat.Builder(context, "test")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setStyle(style)
+                .build();
+        notification.extras.putCharSequence(Notification.EXTRA_BIG_TEXT, "big text viejo");
+        notification.extras.putCharSequence(Notification.EXTRA_TEXT, "texto viejo");
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.whatsapp");
+        when(sbn.getPostTime()).thenReturn(500L);
+
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.emptyList(), false);
+        JSONObject json = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data));
+
+        assertEquals("", json.getString("body"));
+        assertEquals(2_000L, json.getLong("timestamp"));
+    }
+
+    @Test
+    public void notificationIdAndTimestampAreStableUniqueStringValues() throws Exception {
+        StatusBarNotification first = simpleSbn("primer mensaje", 1_000L);
+        NotificationData firstData = new NotificationData(first, null, null, "",
+                Collections.emptyList(), false);
+        JSONObject firstA = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(firstData));
+        JSONObject firstB = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(firstData));
+
+        String firstId = firstA.getString("id");
+        assertEquals(firstId, firstB.getString("id"));
+        assertTrue(firstId.startsWith("wm1-"));
+        assertTrue(firstId.length() <= 128);
+        assertFalse("1".equals(firstId));
+        assertEquals(1_000L, firstA.getLong("timestamp"));
+
+        StatusBarNotification second = simpleSbn("segundo mensaje", 2_000L);
+        NotificationData secondData = new NotificationData(second, null, null, "",
+                Collections.emptyList(), false);
+        JSONObject secondJson = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(secondData));
+        String secondId = secondJson.getString("id");
+
+        assertFalse(firstId.equals(secondId));
+        assertFalse(firstA.getLong("timestamp") == secondJson.getLong("timestamp"));
+        assertEquals(2_000L, secondJson.getLong("timestamp"));
+
+        // Mismo id/key y mismo timestamp, pero actualización con otro mensaje: cambia el id.
+        StatusBarNotification edited = simpleSbn("mensaje editado", 1_000L);
+        JSONObject editedJson = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(
+                new NotificationData(edited, null, null, "", Collections.emptyList(), false)));
+        assertFalse(firstId.equals(editedJson.getString("id")));
+    }
+
+    private static StatusBarNotification simpleSbn(String body, long postTime) {
+        Notification notification = new Notification();
+        notification.extras.putCharSequence("android.title", "Chat");
+        notification.extras.putCharSequence("android.text", body);
+
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.whatsapp");
+        when(sbn.getId()).thenReturn(1);
+        when(sbn.getKey()).thenReturn("0|com.whatsapp|1|null|0");
+        when(sbn.getPostTime()).thenReturn(postTime);
+        when(sbn.getUserId()).thenReturn(0);
+        return sbn;
     }
 
     private static void assertBlocked(String source) {

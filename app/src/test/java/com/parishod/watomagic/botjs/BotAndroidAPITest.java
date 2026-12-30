@@ -12,9 +12,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import android.app.Notification;
 import android.content.Context;
+import android.service.notification.StatusBarNotification;
 
 import com.parishod.watomagic.replyproviders.model.AttachmentInfo;
+import com.parishod.watomagic.replyproviders.model.NotificationData;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -97,6 +100,54 @@ public class BotAndroidAPITest {
         assertEquals("notification", json.getString("source"));
         assertFalse(json.getBoolean("hasFile"));
         assertFalse(json.getBoolean("hasThumbnail"));
+        assertFalse(json.has("thumbnailBase64"));
+    }
+
+    @Test
+    public void notificationAttachments_andAndroidAttachmentJson_shareSameShape() throws Exception {
+        AttachmentInfo image = new AttachmentInfo("img-1", "image/jpeg", 1234L,
+                AttachmentInfo.SourceType.URI, "/tmp/foto.jpg", "dGh1bWI=",
+                "foto.jpg", "jpg", "IMAGE", "notification");
+        api.setCurrentAttachments(Collections.singletonList(image));
+
+        JSONObject apiInfo = new JSONObject(api.getAttachmentInfo(extractor, "img-1"));
+        JSONObject listItem = new JSONArray(api.listAttachments(extractor)).getJSONObject(0);
+
+        Notification notification = new Notification();
+        notification.extras.putCharSequence("android.title", "Chat");
+        StatusBarNotification sbn = mock(StatusBarNotification.class);
+        when(sbn.getNotification()).thenReturn(notification);
+        when(sbn.getPackageName()).thenReturn("com.whatsapp");
+        NotificationData data = new NotificationData(sbn, null, null, "",
+                Collections.singletonList(image), false);
+        JSONObject mapped = new JSONObject(BotJsEngine.BotNotificationMapper.toJson(data))
+                .getJSONArray("attachments").getJSONObject(0);
+
+        assertSameJsonObject(mapped, apiInfo);
+        assertSameJsonObject(mapped, listItem);
+        assertEquals("IMAGE", mapped.getString("kind"));
+        assertTrue(mapped.getBoolean("hasFile"));
+        assertTrue(mapped.getBoolean("hasThumbnail"));
+        assertEquals("dGh1bWI=", mapped.getString("thumbnailBase64"));
+        assertEquals(10, mapped.length());
+    }
+
+    private static void assertSameJsonObject(JSONObject expected, JSONObject actual)
+            throws Exception {
+        assertEquals(expected.length(), actual.length());
+        java.util.Iterator<String> keys = expected.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            assertTrue("missing key " + key, actual.has(key));
+            Object expectedValue = expected.get(key);
+            Object actualValue = actual.get(key);
+            if (expectedValue instanceof Number) {
+                assertEquals(((Number) expectedValue).longValue(),
+                        ((Number) actualValue).longValue());
+            } else {
+                assertEquals(expectedValue, actualValue);
+            }
+        }
     }
 
     @Test

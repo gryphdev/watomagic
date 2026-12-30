@@ -1,5 +1,6 @@
 package com.parishod.watomagic.botjs;
 
+import android.app.Notification;
 import android.content.Context;
 import android.os.Process;
 import android.os.UserHandle;
@@ -26,6 +27,9 @@ import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.ScriptRuntime;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
@@ -782,25 +786,28 @@ public class BotJsEngine {
             try {
                 StatusBarNotification notification = data.getStatusBarNotification();
                 JSONObject json = new JSONObject();
-                json.put("id", notification.getId());
-                json.put("appPackage", notification.getPackageName());
-                json.put("title", notificationTitle(notification));
-                json.put("body", notificationBody(notification));
-                json.put("timestamp", notification.getPostTime());
-                json.put("isGroup", data.isGroup());
-                json.put("isMediaPlaceholder", data.isMediaPlaceholder());
+                String title = notificationTitle(notification);
+                String body = notificationBody(notification);
+                long timestamp = notificationTimestamp(notification);
                 UserHandle notificationUser = notification.getUser();
                 UserHandle currentUser = Process.myUserHandle();
                 int userId = notification.getUserId();
                 boolean isWorkProfile = notificationUser != null
                         && currentUser != null
                         && !isSameUser(notificationUser, currentUser);
+                json.put("id", buildEventId(notification, userId, timestamp, title, body));
+                json.put("appPackage", notification.getPackageName());
+                json.put("title", title);
+                json.put("body", body);
+                json.put("timestamp", timestamp);
+                json.put("isGroup", data.isGroup());
+                json.put("isMediaPlaceholder", data.isMediaPlaceholder());
                 json.put("userId", userId);
                 json.put("isWorkProfile", isWorkProfile);
 
                 JSONArray attachments = new JSONArray();
                 for (AttachmentInfo attachment : data.getAttachments()) {
-                    attachments.put(attachmentToJson(attachment));
+                    attachments.put(AttachmentJson.toJson(attachment));
                 }
                 json.put("attachments", attachments);
                 return json.toString();
@@ -810,23 +817,35 @@ public class BotJsEngine {
             }
         }
 
+        /**
+         * Formato de event_id: {@code "wm1-" + SHA-256 hex (UTF-8)} de
+         * {@code packageName \0 key \0 userId \0 timestamp \0 title \0 body}.
+         * {@code key} usa {@code sbn.getKey()} o el fallback {@code id|tag}. El mismo
+         * valor estable viaja al webhook y al upload de media vía {@code notification.id}.
+         */
         @NonNull
-        private static JSONObject attachmentToJson(@NonNull AttachmentInfo attachment)
-                throws JSONException {
-            JSONObject json = new JSONObject();
-            json.put("id", safeString(attachment.getId()));
-            json.put("mimeType", safeString(attachment.getMimeType()));
-            json.put("size", attachment.getSize());
-            json.put("hasFile", attachment.hasFile());
-            json.put("filename", safeString(attachment.getFilename()));
-            json.put("extension", safeString(attachment.getExtension()));
-            json.put("kind", safeString(attachment.getKind()));
-            json.put("source", safeString(attachment.getSource()));
-            String thumbnail = attachment.getThumbnailBase64();
-            if (thumbnail != null) {
-                json.put("thumbnailBase64", thumbnail);
+        private static String buildEventId(@NonNull StatusBarNotification notification,
+                                           int userId, long timestamp,
+                                           @NonNull String title, @NonNull String body) {
+            String packageName = safeString(notification.getPackageName());
+            String key = notification.getKey();
+            if (key == null || key.isEmpty()) {
+                key = notification.getId() + "|" + safeString(notification.getTag());
             }
-            return json;
+            String canonical = "wm1\u0000" + packageName + "\u0000" + key + "\u0000"
+                    + userId + "\u0000" + timestamp + "\u0000" + title + "\u0000" + body;
+            try {
+                byte[] digest = MessageDigest.getInstance("SHA-256")
+                        .digest(canonical.getBytes(StandardCharsets.UTF_8));
+                StringBuilder hex = new StringBuilder(digest.length * 2);
+                for (byte b : digest) {
+                    hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                    hex.append(Character.forDigit(b & 0xF, 16));
+                }
+                return "wm1-" + hex;
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 unavailable", e);
+            }
         }
 
         @NonNull
@@ -841,11 +860,32 @@ public class BotJsEngine {
 
         @NonNull
         private static String notificationBody(@NonNull StatusBarNotification notification) {
-            if (notification.getNotification() == null
-                    || notification.getNotification().extras == null) {
+            Notification notif = notification.getNotification();
+            if (notif == null) {
+                return "";
+            }
+            if (NotificationMessageSelector.hasMessagingStyleMessages(notif)) {
+                // Con MessagingStyle el body es el texto del mensaje actual; si no tiene
+                // texto queda vacío y nunca se pisa con EXTRA_BIG_TEXT/EXTRA_TEXT viejos.
+                CharSequence currentText = NotificationMessageSelector.getCurrentText(notif);
+                if (currentText == null) {
+                    return "";
+                }
+                String text = currentText.toString();
+                return text.trim().isEmpty() ? "" : text;
+            }
+            if (notif.extras == null) {
                 return "";
             }
             return safeString(NotificationUtils.getNotificationBody(notification));
+        }
+
+        private static long notificationTimestamp(@NonNull StatusBarNotification notification) {
+            long postTime = notification.getPostTime();
+            if (notification.getNotification() == null) {
+                return postTime;
+            }
+            return NotificationMessageSelector.getTimestamp(notification.getNotification(), postTime);
         }
 
         private static boolean isSameUser(@NonNull UserHandle first,
